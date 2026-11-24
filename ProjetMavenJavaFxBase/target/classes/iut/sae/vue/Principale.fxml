@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!--
+  Fenetre principale : un onglet par ecran.
+  Les onglets d'affichage sont actives par PrincipaleControleur
+  apres la premiere simulation.
+-->
+
+<?import javafx.scene.control.Tab?>
+<?import javafx.scene.control.TabPane?>
+
+<TabPane fx:id="tabPane" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
+         fx:controller="iut.sae.controleur.PrincipaleControleur" tabClosingPolicy="UNAVAILABLE">
+   <tabs>
+      <Tab text="Configuration">
+         <content>
+            <fx:include source="Configuration.fxml"/>
+         </content>
+      </Tab>
+      <Tab text="Processus" disable="true">
+         <content>
+            <fx:include source="Processus.fxml"/>
+         </content>
+      </Tab>
+      <Tab text="Gantt par processus" disable="true">
+         <content>
+            <fx:include source="GanttProcessus.fxml"/>
+         </content>
+      </Tab>
+      <Tab text="Gantt par processeur" disable="true">
+         <content>
+            <fx:include source="GanttProcesseurs.fxml"/>
+         </content>
+      </Tab>
+      <Tab text="Comparaison" disable="true">
+         <content>
+            <fx:include source="Comparaison.fxml"/>
+         </content>
+      </Tab>
+   </tabs>
+</TabPane>

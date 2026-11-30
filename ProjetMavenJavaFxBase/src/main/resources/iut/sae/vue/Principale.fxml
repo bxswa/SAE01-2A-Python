@@ -2,38 +2,37 @@
 
 <!--
   Fenetre principale : un onglet par ecran.
-  Chaque sous-groupe remplace le Label "a venir" de son onglet par un
-  <fx:include source="XXX.fxml"/> vers sa propre vue.
+  Les onglets d'affichage sont actives par PrincipaleControleur
+  apres la premiere simulation.
 -->
 
-<?import javafx.scene.control.Label?>
 <?import javafx.scene.control.Tab?>
 <?import javafx.scene.control.TabPane?>
 
-<TabPane xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
-         tabClosingPolicy="UNAVAILABLE">
+<TabPane fx:id="tabPane" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
+         fx:controller="iut.sae.controleur.PrincipaleControleur" tabClosingPolicy="UNAVAILABLE">
    <tabs>
       <Tab text="Configuration">
          <content>
             <fx:include source="Configuration.fxml"/>
          </content>
       </Tab>
-      <Tab text="Processus">
+      <Tab text="Processus" disable="true">
          <content>
             <fx:include source="Processus.fxml"/>
          </content>
       </Tab>
-      <Tab text="Gantt par processus">
+      <Tab text="Gantt par processus" disable="true">
          <content>
-            <Label text="Écran à venir : diagramme de Gantt par processus." styleClass="a-venir"/>
+            <fx:include source="GanttProcessus.fxml"/>
          </content>
       </Tab>
-      <Tab text="Gantt par processeur">
+      <Tab text="Gantt par processeur" disable="true">
          <content>
-            <Label text="Écran à venir : diagramme de Gantt par processeur et énergie." styleClass="a-venir"/>
+            <fx:include source="GanttProcesseurs.fxml"/>
          </content>
       </Tab>
-      <Tab text="Comparaison">
+      <Tab text="Comparaison" disable="true">
          <content>
             <fx:include source="Comparaison.fxml"/>
          </content>

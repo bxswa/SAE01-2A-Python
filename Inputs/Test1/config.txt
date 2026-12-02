@@ -2,28 +2,15 @@
 fichier_processus = processus.csv
 fichier_ressources = ressources.json
 energie = energie.csv
-<<<<<<< HEAD
-<<<<<<< HEAD
 algorithmes = FIFO,RR,EDF
 fichier_global_FIFO = resultats_fifo_global.csv
 fichier_allocations_FIFO = resultats_fifo_allocations.csv
+fichier_metriques_energie_FIFO = resultats_fifo_energie.csv
 fichier_global_RoundRobin = resultats_roundrobin_global.csv
 fichier_allocations_RoundRobin = resultats_roundrobin_allocations.csv
+fichier_metriques_energie_RoundRobin = resultats_roundrobin_energie.csv
 fichier_global_EDF = resultats_EDF_global.csv
 fichier_allocations_EDF = resultats_EDF_allocations.csv
+fichier_metriques_energie_EDF = resultats_EDF_energie.csv
 fichier_metriques = metriques.csv
 quantum = 2
-=======
-algorithmes = EDF
-fichier_global_EDF = resultats_EDF_global.csv
-fichier_allocations_EDF = resultats_EDF_allocations.csv
-fichier_metriques_energie_EDF = resultats_EDF_energie.csv
-fichier_metriques = metriques.csv
->>>>>>> 9efcd08 (Modification de presentation de page)
-=======
-algorithmes = EDF
-fichier_global_EDF = resultats_EDF_global.csv
-fichier_allocations_EDF = resultats_EDF_allocations.csv
-fichier_metriques_energie_EDF = resultats_EDF_energie.csv
-fichier_metriques = metriques.csv
->>>>>>> 3df3cddaf2bc2f3b6396571868eaa11969fb2277

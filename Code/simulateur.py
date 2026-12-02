@@ -1,18 +1,13 @@
 """
 simulateur.py
 
-Simulation de l'ordonnancement, UN SEUL moteur pour les 3 algorithmes.
+Le moteur de simulation, COMMUN aux trois algorithmes.
 
-Idee : on fait avancer le temps instant par instant (t = 0, 1, 2, ...).
-A chaque instant, on regarde l'energie disponible et la RAM libre, puis on
-donne les processeurs aux processus de la file d'attente.
-
-Les 3 algorithmes ne different que sur 2 points :
-  - l'ORDRE dans lequel on parcourt la file d'attente
-        FIFO et RR : ordre d'arrivee dans la file
-        EDF        : date butoir la plus proche d'abord
-  - RR retire le processeur au bout de 'quantum' instants
-    (FIFO et EDF gardent le processeur jusqu'a la fin du processus)
+Ce fichier ne contient aucune regle propre a FIFO, Round Robin ou EDF :
+ces regles sont dans le package politiques/ (un fichier par politique).
+Le moteur fait avancer le temps et applique les contraintes (RAM, energie,
+nombre de processeurs) ; quand il doit decider "qui passe en premier ?", il
+demande a la politique.
 
 Deroulement d'un instant t :
   1. les processus soumis a la date t entrent dans la file
@@ -21,14 +16,16 @@ Deroulement d'un instant t :
   3. on calcule combien de processeurs l'energie permet d'alimenter
   4. si l'energie a baisse, on met en pause les processus en trop
      (ils retournent en tete de file)
-  5. on parcourt la file et on donne un processeur libre a chaque processus
-     dont la RAM tient dans la RAM libre (sinon on passe au suivant)
+  5. on parcourt la file, dans l'ordre voulu par la politique, et on donne
+     un processeur libre a chaque processus dont la RAM tient dans la RAM
+     libre (sinon on passe au suivant)
   6. chaque processus en cours avance d'une unite de temps
 """
 
 from erreurs import ErreurFormat
+from politiques import POLITIQUES, creer_politique
 
-ALGORITHMES = ("FIFO", "RR", "EDF")
+ALGORITHMES = tuple(POLITIQUES)       # ("FIFO", "RR", "EDF")
 
 # Garde-fou : on arrete si la simulation depasse cette duree.
 LIMITE_TEMPS = 100000
@@ -76,25 +73,6 @@ def energie_a(energie, t):
     return energie.get(t % periode, 0)
 
 
-def cle_arrivee(etat):
-    """Ordre d'entree dans la file pour des processus soumis en meme temps :
-    priorite la plus grande d'abord, puis identifiant."""
-    return (-etat.proc.priorite, etat.proc.id_processus)
-
-
-def cle_edf(etat):
-    """Ordre EDF : date butoir la plus proche, puis priorite la plus grande."""
-    return (etat.proc.date_butoir, -etat.proc.priorite)
-
-
-def dans_l_ordre(liste, cle_ordre=None):
-    """Renvoie une copie de la liste selon la politique d'ordonnancement."""
-    if cle_ordre is None:
-        return list(liste)
-    # sorted() est stable : a egalite, l'ordre de la file est conserve.
-    return sorted(liste, key=cle_ordre)
-
-
 def processus_sur(en_cours, cpu):
     """Renvoie le processus qui tourne sur ce CPU, ou None."""
     for etat in en_cours:
@@ -107,109 +85,94 @@ def processus_sur(en_cours, cpu):
 # Le moteur
 # =========================================================
 
-def simuler_fifo(processus, ressources, energie):
-    """Simule la politique FIFO, en conservant l'ordre de la file."""
-    return _simuler(processus, ressources, energie, "FIFO")
+class Simulation:
+    """Une simulation complete, avec UNE politique d'ordonnancement."""
 
+    def __init__(self, processus, ressources, energie, politique):
+        self.ressources = ressources
+        self.energie = energie
+        self.politique = politique
+        self.resultat = Resultat(politique.nom)
 
-def simuler_rr(processus, ressources, energie, quantum=None):
-    """Simule Round Robin : un processus rend le CPU apres son quantum."""
-    if quantum is None or quantum <= 0:
-        raise ErreurFormat("RR a besoin d'un quantum > 0")
-    return _simuler(processus, ressources, energie, "RR", quantum=quantum)
+        # Un processus qui demande plus que la RAM totale ne pourra jamais
+        # tourner : on le garde dans les resultats, mais on ne le simule pas.
+        self.a_traiter = []
+        for p in processus:
+            etat = EtatProcessus(p)
+            self.resultat.etats.append(etat)
+            if p.ram_necessaire <= ressources.ram_totale:
+                self.a_traiter.append(etat)
 
+        self.file = []         # processus prets, en attente d'un processeur
+        self.en_cours = []     # processus qui ont un processeur
+        self.expires = []      # (RR) processus dont le quantum vient de finir
+        self.nb_termines = 0
+        self.t = 0
 
-def simuler_edf(processus, ressources, energie):
-    """Simule EDF : la date butoir la plus proche passe en premier."""
-    return _simuler(processus, ressources, energie, "EDF", cle_ordre=cle_edf)
+    # ---------- boucle principale ----------
 
+    def lancer(self):
+        while self.nb_termines < len(self.a_traiter):
+            if self.t > LIMITE_TEMPS:
+                raise ErreurFormat("Simulation arretee : plus de %d instants."
+                                   % LIMITE_TEMPS)
 
-def simuler(processus, ressources, energie, algorithme, quantum=None):
-    """Choisit la fonction correspondant a l'algorithme demande."""
-    if algorithme not in ALGORITHMES:
-        raise ErreurFormat("Algorithme inconnu : %s" % algorithme)
-    if algorithme == "FIFO":
-        return simuler_fifo(processus, ressources, energie)
-    if algorithme == "RR":
-        return simuler_rr(processus, ressources, energie, quantum)
-    return simuler_edf(processus, ressources, energie)
+            self._faire_entrer_les_arrivants()                          # 1
+            self._remettre_les_quantums_finis_dans_la_file()            # 2
+            energie_t = energie_a(self.energie, self.t)
+            nb_alimentables = min(self.ressources.nb_processeurs,       # 3
+                                  energie_t // self.ressources.energie_par_proc)
+            self._mettre_en_pause_les_processus_en_trop(nb_alimentables)  # 4
+            self._donner_les_processeurs_libres(nb_alimentables)        # 5
+            self._executer_un_instant(energie_t)                        # 6
 
+            self.t = self.t + 1
+        return self.resultat
 
-def _simuler(processus, ressources, energie, algorithme, cle_ordre=None,
-             quantum=None):
-    """Moteur commun aux politiques FIFO, RR et EDF.
+    # ---------- les 6 etapes d'un instant ----------
 
-    processus  : liste de Processus (lire_processus)
-    ressources : objet Ressources (lire_ressources)
-    energie    : dictionnaire {instant: energie} (lire_energie)
-    algorithme : nom conserve dans l'objet Resultat
-    cle_ordre  : cle de tri de la file (absente pour FIFO et RR)
-    quantum    : entier > 0 pour RR, absent pour FIFO et EDF
-    """
-    if max(energie.values()) < ressources.energie_par_proc:
-        raise ErreurFormat("L'energie disponible ne suffit jamais pour allumer "
-                           "un seul processeur : aucun processus ne peut tourner.")
-
-    resultat = Resultat(algorithme)
-
-    # Un processus qui demande plus que la RAM totale ne pourra jamais
-    # tourner : on le garde dans les resultats, mais on ne le simule pas.
-    a_traiter = []
-    for p in processus:
-        etat = EtatProcessus(p)
-        resultat.etats.append(etat)
-        if p.ram_necessaire <= ressources.ram_totale:
-            a_traiter.append(etat)
-
-    file = []          # file d'attente (processus prets mais pas en cours)
-    en_cours = []      # processus qui ont un processeur
-    expires = []       # (RR) processus dont le quantum vient de finir
-    nb_termines = 0
-    t = 0
-
-    while nb_termines < len(a_traiter):
-        if t > LIMITE_TEMPS:
-            raise ErreurFormat("Simulation arretee : plus de %d instants." % LIMITE_TEMPS)
-
-        # ---- 1. Arrivees ----
+    def _faire_entrer_les_arrivants(self):
+        """Etape 1 : les processus soumis a l'instant t entrent dans la file."""
         arrivants = []
-        for etat in a_traiter:
-            if etat.proc.date_soumission == t:
+        for etat in self.a_traiter:
+            if etat.proc.date_soumission == self.t:
                 arrivants.append(etat)
-        arrivants.sort(key=cle_arrivee)
-        file = file + arrivants
+        self.file = self.file + self.politique.trier_les_arrivants(arrivants)
 
-        # ---- 2. (RR) quantum fini -> fin de file, apres les arrivants ----
-        file = file + expires
-        expires = []
+    def _remettre_les_quantums_finis_dans_la_file(self):
+        """Etape 2 (RR) : fin de file, apres les arrivants de cet instant."""
+        self.file = self.file + self.expires
+        self.expires = []
 
-        # ---- 3. Nombre de processeurs alimentables ----
-        energie_t = energie_a(energie, t)
-        nb_alimentables = min(ressources.nb_processeurs,
-                              energie_t // ressources.energie_par_proc)
+    def _mettre_en_pause_les_processus_en_trop(self, nb_alimentables):
+        """Etape 4 : si l'energie a baisse, il y a trop de processus en cours.
 
-        # ---- 4. Pause si l'energie a baisse ----
-        if len(en_cours) > nb_alimentables:
-            ordre = dans_l_ordre(en_cours, cle_ordre)
-            a_suspendre = ordre[nb_alimentables:]     # les moins prioritaires
-            for etat in a_suspendre:
-                en_cours.remove(etat)
-                etat.cpu = None
-                etat.quantum_utilise = 0
-            file = a_suspendre + file                 # retour en tete de file
+        La politique dit lesquels sont les plus prioritaires : on garde les
+        premiers, on suspend les autres (retour en tete de file).
+        """
+        if len(self.en_cours) <= nb_alimentables:
+            return
+        ordre = self.politique.ordre_de_priorite(self.en_cours)
+        a_suspendre = ordre[nb_alimentables:]
+        for etat in a_suspendre:
+            self.en_cours.remove(etat)
+            etat.cpu = None
+            etat.quantum_utilise = 0
+        self.file = a_suspendre + self.file
 
-        # ---- 5. On donne les processeurs libres ----
-        ram_libre = ressources.ram_totale
-        for etat in en_cours:
+    def _donner_les_processeurs_libres(self, nb_alimentables):
+        """Etape 5 : on sert la file dans l'ordre choisi par la politique."""
+        ram_libre = self.ressources.ram_totale
+        for etat in self.en_cours:
             ram_libre = ram_libre - etat.proc.ram_necessaire
 
         cpus_libres = []
-        for cpu in ressources.processeurs:
-            if processus_sur(en_cours, cpu) is None:
+        for cpu in self.ressources.processeurs:
+            if processus_sur(self.en_cours, cpu) is None:
                 cpus_libres.append(cpu)
 
-        for etat in dans_l_ordre(file, cle_ordre):
-            if len(en_cours) >= nb_alimentables:
+        for etat in self.politique.ordre_de_service(self.file):
+            if len(self.en_cours) >= nb_alimentables:
                 break                                  # plus de CPU alimentable
             if etat.proc.ram_necessaire > ram_libre:
                 continue                               # pas assez de RAM : suivant
@@ -219,41 +182,73 @@ def _simuler(processus, ressources, energie, algorithme, cle_ordre=None,
             else:
                 cpu = cpus_libres[0]
             cpus_libres.remove(cpu)
-            file.remove(etat)
+            self.file.remove(etat)
             etat.cpu = cpu
             etat.quantum_utilise = 0
-            en_cours.append(etat)
+            self.en_cours.append(etat)
             ram_libre = ram_libre - etat.proc.ram_necessaire
             if etat.date_debut is None:
-                etat.date_debut = t
+                etat.date_debut = self.t
 
-        # ---- 6. Execution de l'instant t ----
-        resultat.energie_dispo.append(energie_t)
-        resultat.energie_conso.append(len(en_cours) * ressources.energie_par_proc)
-        resultat.nb_cpu_actifs.append(len(en_cours))
+    def _executer_un_instant(self, energie_t):
+        """Etape 6 : chaque processus en cours avance d'une unite de temps."""
+        r = self.resultat
+        r.energie_dispo.append(energie_t)
+        r.energie_conso.append(len(self.en_cours) * self.ressources.energie_par_proc)
+        r.nb_cpu_actifs.append(len(self.en_cours))
 
-        for cpu in ressources.processeurs:            # dans l'ordre des CPU
-            etat = processus_sur(en_cours, cpu)
+        for cpu in self.ressources.processeurs:        # dans l'ordre des CPU
+            etat = processus_sur(self.en_cours, cpu)
             if etat is None:
                 continue
-            resultat.trace.append((etat.proc.id_processus, cpu, t))
+            r.trace.append((etat.proc.id_processus, cpu, self.t))
             etat.restant = etat.restant - 1
             etat.quantum_utilise = etat.quantum_utilise + 1
             etat.dernier_cpu = cpu
 
             if etat.restant == 0:                      # termine
-                etat.date_fin = t + 1
+                etat.date_fin = self.t + 1
                 etat.cpu = None
-                en_cours.remove(etat)
-                nb_termines = nb_termines + 1
-            elif quantum is not None and etat.quantum_utilise >= quantum:
-                etat.cpu = None                        # quantum fini
-                en_cours.remove(etat)
-                expires.append(etat)
+                self.en_cours.remove(etat)
+                self.nb_termines = self.nb_termines + 1
+            elif self.politique.doit_rendre_le_processeur(etat):
+                etat.cpu = None                        # ex. quantum fini (RR)
+                self.en_cours.remove(etat)
+                self.expires.append(etat)
 
-        t = t + 1
 
-    return resultat
+def simuler(processus, ressources, energie, algorithme, quantum=None):
+    """Simule un algorithme. Renvoie un objet Resultat.
+
+    processus  : liste de Processus (lire_processus)
+    ressources : objet Ressources (lire_ressources)
+    energie    : dictionnaire {instant: energie} (lire_energie)
+    algorithme : "FIFO", "RR" ou "EDF"
+    quantum    : entier > 0, obligatoire pour RR
+    """
+    politique = creer_politique(algorithme, quantum)   # verifie nom et quantum
+    if max(energie.values()) < ressources.energie_par_proc:
+        raise ErreurFormat("L'energie disponible ne suffit jamais pour allumer "
+                           "un seul processeur : aucun processus ne peut tourner.")
+    return Simulation(processus, ressources, energie, politique).lancer()
+
+
+# Une fonction par politique (pratique pour appeler directement un algorithme).
+# Les regles de chaque politique sont dans politiques/fifo.py, round_robin.py, edf.py.
+
+def simuler_fifo(processus, ressources, energie):
+    """FIFO : premier arrive, premier servi."""
+    return simuler(processus, ressources, energie, "FIFO")
+
+
+def simuler_rr(processus, ressources, energie, quantum=None):
+    """Round Robin : un processus rend le CPU apres 'quantum' instants."""
+    return simuler(processus, ressources, energie, "RR", quantum)
+
+
+def simuler_edf(processus, ressources, energie):
+    """EDF : la date butoir la plus proche passe en premier."""
+    return simuler(processus, ressources, energie, "EDF")
 
 
 # =========================================================

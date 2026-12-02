@@ -10,11 +10,15 @@
 <?import javafx.scene.control.TabPane?>
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 <TabPane fx:id="tabPane" xmlns="http://javafx.com/javafx/17" xmlns:fx="http://javafx.com/fxml/1"
          fx:controller="iut.sae.controleur.PrincipaleControleur" tabClosingPolicy="UNAVAILABLE">
 =======
 <TabPane fx:id="tabPane" tabClosingPolicy="UNAVAILABLE" xmlns="http://javafx.com/javafx/26" xmlns:fx="http://javafx.com/fxml/1" fx:controller="iut.sae.controleur.PrincipaleControleur">
 >>>>>>> 9efcd08 (Modification de presentation de page)
+=======
+<TabPane fx:id="tabPane" tabClosingPolicy="UNAVAILABLE" xmlns="http://javafx.com/javafx/26" xmlns:fx="http://javafx.com/fxml/1" fx:controller="iut.sae.controleur.PrincipaleControleur">
+>>>>>>> 3df3cddaf2bc2f3b6396571868eaa11969fb2277
    <tabs>
       <Tab disable="true" text="Processus">
          <content>
@@ -38,6 +42,7 @@
       </Tab>
       <Tab text="Configuration">
          <content>
+<<<<<<< HEAD
 <<<<<<< HEAD
             <fx:include source="Configuration.fxml"/>
          </content>
@@ -63,6 +68,9 @@
 =======
             <fx:include source="Configuration.fxml" />
 >>>>>>> 9efcd08 (Modification de presentation de page)
+=======
+            <fx:include source="Configuration.fxml" />
+>>>>>>> 3df3cddaf2bc2f3b6396571868eaa11969fb2277
          </content>
       </Tab>
    </tabs>

@@ -204,3 +204,9 @@ Voici ce qui se passe à chaque instant `t` :
 - Écran de configuration : vue (`Configuration.fxml`, `style.css`)
 - Écran de configuration : contrôleur (`ConfigurationControleur`)
 - Tests de l'écran de configuration (lecture, écriture, compatibilité avec Python)
+
+
+**Documentation Technique**
+
+Document à rendre le Dimanche 6 décembre pour rappel!
+https://docs.google.com/document/d/1h_WLNh24JlxTMbA_HHInaGh7Fn7tVOcw2P4ba-2ALL4/edit?usp=sharing

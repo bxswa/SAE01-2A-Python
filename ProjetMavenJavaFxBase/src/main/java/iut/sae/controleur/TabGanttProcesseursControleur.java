@@ -33,7 +33,6 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import java.awt.Color;
@@ -60,8 +59,6 @@ public class TabGanttProcesseursControleur implements Initializable {
     //Longueur de la colonne contenant le nom des processeurs
     //Longueur d'une case normale
     private static final double LARGEUR_CASE = 32.0;
-    private static final double ECART_VERTICAL_LIGNES = 6.0;
-    private static final double HAUTEUR_BARRE_TEMPS = 20.0;
 
     //Resultats de la derniere simulation
     private ResultatsSimulation resultatsLancement;
@@ -102,17 +99,14 @@ public class TabGanttProcesseursControleur implements Initializable {
         couleursParProcessus.clear();
         processusParId.clear();
 
-        if (resultats == null || resultats.getAlgorithmes().isEmpty()) {
-            afficherEtatVide();
-        }
-        else{
-            Label lblTitrePage = new Label("Dernieres relevés de l'application");
-            lblTitrePage.setStyle("-fx-font-size: 24px; -fx-font-weight: bold; -fx-text-fill: #140d0d;");
-            lblTitrePage.setPadding(new Insets(12, 14, 4, 14));
-            lblTitrePage.setAlignment(Pos.TOP_CENTER);
+        Label lblTitrePage = new Label("Dernieres relevés de l'application");
+        lblTitrePage.setStyle("-fx-font-size: 24px; -fx-font-weight: bold; -fx-text-fill: #140d0d;");
+        lblTitrePage.setPadding(new Insets(12, 14, 4, 14));
+        lblTitrePage.setAlignment(Pos.TOP_CENTER);
 
-            this.boiteConteneurElements.getChildren().add(lblTitrePage);
+        this.boiteConteneurElements.getChildren().add(lblTitrePage);
 
+        if(resultats != null){
             //Association de chaque processus a une couleur
             associationProcessusCouleurs();
             //Affichage de tous les diagrammes
@@ -120,19 +114,6 @@ public class TabGanttProcesseursControleur implements Initializable {
             //Affichage de la legende a la fin
             afficherLegende();
         }
-    }
-
-    /**
-     * Affiche l'hypothetique etat vide
-     */
-    private void afficherEtatVide() {
-        Label lblEtatVide = new Label("Aucun résultat n'a été obtenu...");
-
-        lblEtatVide.setMaxWidth(Double.MAX_VALUE);
-        lblEtatVide.setAlignment(Pos.CENTER);
-        VBox.setVgrow(lblEtatVide, Priority.ALWAYS);
-
-        this.boiteConteneurElements.getChildren().add(lblEtatVide);
     }
 
     /**
@@ -175,9 +156,11 @@ public class TabGanttProcesseursControleur implements Initializable {
         int nbProcs = processeurs.size();
 
         int nbLignesRef = Math.max(nbProcs, 2);
-        double hauteurDeuxLignes = (nbLignesRef * LARGEUR_CASE)
-                + (Math.max(0, nbLignesRef - 1) * ECART_VERTICAL_LIGNES);
-        double hauteurGraphique = Math.max(240.0, HAUTEUR_BARRE_TEMPS + hauteurDeuxLignes + 150.0);
+        double hauteurDeuxLignes = (nbLignesRef * LARGEUR_CASE) + (Math.max(0, nbLignesRef - 1) * 6.0);
+        double hauteurGraphique = Math.max(240.0, 20.0 + hauteurDeuxLignes + 150.0);
+
+        List<String> idsProcessus = new ArrayList<String>(couleursParProcessus.keySet());
+
 
         for (Algorithme algo : this.resultatsLancement.getAlgorithmes()) {
             ResultatAlgorithme resultatAlgo = this.resultatsLancement.getResultat(algo);
@@ -189,7 +172,6 @@ public class TabGanttProcesseursControleur implements Initializable {
             int makespanAlgo = retrouverNombrePas(algo, resultatAlgo);
 
             TaskSeriesCollection gantt = new TaskSeriesCollection();
-            List<String> idsProcessus = new ArrayList<>(couleursParProcessus.keySet());
 
             for (String idProc : idsProcessus) {
                 //Chaque serie aura une "ligne" de donnees
@@ -219,32 +201,21 @@ public class TabGanttProcesseursControleur implements Initializable {
                         serie.add(ligneGantt);
                     }
                 }
-
                 gantt.add(serie);
             }
 
             //Diagramme de la librairie JFC
             //Choisie par demande des professeurs
-            JFreeChart diagramme = ChartFactory.createGanttChart(
-                algo.getLibelle(),
-                "Processeur",
-                "Etape",
-                gantt,
-                false,
-                false,
-                false
-            );
+            JFreeChart diagramme = ChartFactory.createGanttChart(algo.getLibelle(),"Processeur","Etape",gantt,false,false,false);
 
             //Pour distinguer les lignes des processeurs dans le diagramme
             //On ne peut pas centrer les lignes a causes des limites de la librairie
             CategoryPlot plot = (CategoryPlot) diagramme.getPlot();
             plot.setBackgroundPaint(Color.WHITE);
-
             plot.setDomainGridlinesVisible(true);
             plot.setDomainGridlinePosition(org.jfree.chart.axis.CategoryAnchor.END);
             plot.setDomainGridlinePaint(new Color(120, 120, 120));
             plot.setDomainGridlineStroke(new java.awt.BasicStroke(1.5f));
-
             plot.setRangeGridlinesVisible(true);
             plot.setRangeGridlinePaint(new Color(220, 220, 220));
 
@@ -275,7 +246,7 @@ public class TabGanttProcesseursControleur implements Initializable {
             scrollDiagramme.setPrefHeight(hauteurGraphique + 18.0);
             scrollDiagramme.setStyle("-fx-background-color: transparent; -fx-background: transparent;");
 
-            //Le SC est place dans la VBox principale
+            //Le SP est place dans la VBox principale
             this.boiteConteneurElements.getChildren().add(scrollDiagramme);
         }
     }
@@ -289,7 +260,7 @@ public class TabGanttProcesseursControleur implements Initializable {
             return;
         }
         for (int i = 0; i < idProc.size(); i++) {
-            String couleurHex = couleursParProcessus.getOrDefault(idProc.get(i), "#4E79A7");
+            String couleurHex = couleursParProcessus.getOrDefault(idProc.get(i), "#0d4886");
             renderer.setSeriesPaint(i, Color.decode(couleurHex));
         }
     }
@@ -304,6 +275,7 @@ public class TabGanttProcesseursControleur implements Initializable {
         this.zoneLegende.setVgap(8);
         this.zoneLegende.setPadding(new Insets(10, 14, 10, 14));
         this.zoneLegende.setMaxWidth(Double.MAX_VALUE);
+        this.zoneLegende.setPrefWidth(100);
         this.zoneLegende.setStyle("-fx-background-color: #EAEAEA; -fx-background-radius: 4;");
 
         for (Map.Entry<String, String> entry : couleursParProcessus.entrySet()) {

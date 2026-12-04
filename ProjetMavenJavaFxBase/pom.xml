@@ -38,6 +38,18 @@
             <artifactId>javafx-web</artifactId>
             <version>${javafx.version}</version>
         </dependency>
+        <!-- JFreeChart : dessine le diagramme de Gantt -->
+        <dependency>
+            <groupId>org.jfree</groupId>
+            <artifactId>jfreechart</artifactId>
+            <version>1.5.5</version>
+        </dependency>
+        <!-- JFreeChart-FX : permet d'afficher un graphique JFreeChart dans JavaFX (ChartViewer) -->
+        <dependency>
+            <groupId>org.jfree</groupId>
+            <artifactId>jfreechart-fx</artifactId>
+            <version>1.0.1</version>
+        </dependency>
     </dependencies>
 
     <build>

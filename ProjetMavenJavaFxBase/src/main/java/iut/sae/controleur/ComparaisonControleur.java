@@ -3,13 +3,15 @@ package iut.sae.controleur;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.ToDoubleFunction;
 
+import iut.sae.modele.Algorithme;
 import iut.sae.modele.EtatApplication;
 import iut.sae.modele.Metrique;
+import iut.sae.modele.PointEnergie;
 import iut.sae.modele.ResultatsSimulation;
 import javafx.fxml.FXML;
 import javafx.scene.chart.BarChart;
+import javafx.scene.chart.LineChart;
 import javafx.scene.chart.XYChart;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
@@ -21,15 +23,22 @@ import javafx.scene.layout.VBox;
 /**
  * Controleur de l'onglet "Comparaison" (vue Comparaison.fxml).
  *
- * <p>Affiche les metriques globales de chaque algorithme (tableau),
- * l'algorithme le plus performant par critere et trois graphiques :
- * temps (attente, reponse, makespan), energie consommee / disponible et
- * taux d'utilisation de l'energie verte.</p>
+ * <p>Affiche les metriques de chaque algorithme dans un tableau, le meilleur
+ * algorithme pour chaque critere et quatre graphiques : les temps (attente,
+ * reponse, makespan), l'energie consommee et disponible, le taux
+ * d'utilisation de l'energie verte et l'energie au cours du temps.</p>
+ *
+ * @author Julien Faucher
  */
 public class ComparaisonControleur {
 
+    /** Nom du groupe de barres "temps d'attente" dans le graphique des temps. */
     private static final String CAT_ATTENTE = "Temps d'attente moyen";
+
+    /** Nom du groupe de barres "temps de reponse" dans le graphique des temps. */
     private static final String CAT_REPONSE = "Temps de réponse moyen";
+
+    /** Nom du groupe de barres "makespan" dans le graphique des temps. */
     private static final String CAT_MAKESPAN = "Makespan";
 
     @FXML private Label lblMessage;
@@ -44,10 +53,16 @@ public class ComparaisonControleur {
 
     @FXML private VBox vbMeilleurs;
     @FXML private BarChart<String, Number> graphTemps;
+    @FXML private LineChart<Number, Number> graphEnergieTemps;
     @FXML private BarChart<String, Number> graphEnergie;
     @FXML private BarChart<String, Number> graphTaux;
 
-    /** Appelee par le FXMLLoader apres le chargement de la vue. */
+    /**
+     * Appelee par le FXMLLoader apres le chargement de la vue : relie les
+     * colonnes du tableau et s'abonne aux resultats de la simulation. Les
+     * graphiques ne sont pas animes, sinon ils sont mal dessines quand on
+     * les remplit plusieurs fois.
+     */
     @FXML
     private void initialize() {
         colAlgorithme.setCellValueFactory(new PropertyValueFactory<>("nomAlgorithme"));
@@ -58,8 +73,8 @@ public class ComparaisonControleur {
         colDisponible.setCellValueFactory(new PropertyValueFactory<>("energieDisponible"));
         configurerColonneDecimale(colTaux, "tauxUtilisation", true);
 
-        // Pas d'animation : evite les graphiques mal dessines quand on les remplit plusieurs fois.
         graphTemps.setAnimated(false);
+        graphEnergieTemps.setAnimated(false);
         graphEnergie.setAnimated(false);
         graphTaux.setAnimated(false);
 
@@ -68,12 +83,12 @@ public class ComparaisonControleur {
     }
 
     /**
-     * Configure une colonne de nombres decimaux avec 2 chiffres apres la
-     * virgule, ou en pourcentage.
+     * Configure une colonne de nombres decimaux, avec 2 chiffres apres la
+     * virgule ou en pourcentage.
      *
-     * @param colonne     la colonne
-     * @param propriete   le nom de la propriete (getter sans "get")
-     * @param enPourcent  true pour afficher 0,3862 sous la forme 38,6 %
+     * @param colonne    la colonne a configurer
+     * @param propriete  le nom de la valeur a afficher (getter sans "get")
+     * @param enPourcent true pour afficher 0,3862 sous la forme 38,6 %
      */
     private static void configurerColonneDecimale(TableColumn<Metrique, Double> colonne,
                                                   String propriete, boolean enPourcent) {
@@ -93,12 +108,9 @@ public class ComparaisonControleur {
         });
     }
 
-    // ------------------------------------------------------------------
-    // Mise a jour de l'affichage
-    // ------------------------------------------------------------------
-
     /**
-     * Remplit le tableau, les meilleurs et les graphiques.
+     * Vide puis remplit le tableau, les meilleurs algorithmes et les
+     * graphiques.
      *
      * @param resultats les resultats de la derniere simulation (peut etre null)
      */
@@ -106,6 +118,7 @@ public class ComparaisonControleur {
         tableMetriques.getItems().clear();
         vbMeilleurs.getChildren().clear();
         graphTemps.getData().clear();
+        graphEnergieTemps.getData().clear();
         graphEnergie.getData().clear();
         graphTaux.getData().clear();
 
@@ -119,48 +132,74 @@ public class ComparaisonControleur {
         tableMetriques.getItems().setAll(metriques);
         remplirMeilleurs(metriques);
         remplirGraphiqueTemps(metriques);
+        remplirGraphiqueEnergieTemps(resultats);
         remplirGraphiqueEnergie(metriques);
         remplirGraphiqueTaux(metriques);
     }
 
-    /** Ajoute une ligne "meilleur algorithme" par critere. */
+    /**
+     * Ajoute une ligne "meilleur algorithme" pour chaque critere.
+     *
+     * @param metriques les metriques de tous les algorithmes
+     */
     private void remplirMeilleurs(List<Metrique> metriques) {
-        ajouterMeilleur("Plus petit temps d'attente moyen",
-                metriques, Metrique::getTempsAttenteMoyen, true);
-        ajouterMeilleur("Plus petit temps de réponse moyen",
-                metriques, Metrique::getTempsReponseMoyen, true);
-        ajouterMeilleur("Plus petit makespan",
-                metriques, Metrique::getMakespan, true);
-        ajouterMeilleur("Meilleur taux d'utilisation de l'énergie verte",
-                metriques, Metrique::getTauxUtilisation, false);
+        int nombre = metriques.size();
+        double[] attentes = new double[nombre];
+        double[] reponses = new double[nombre];
+        double[] makespans = new double[nombre];
+        double[] taux = new double[nombre];
+        for (int i = 0; i < nombre; i++) {
+            Metrique m = metriques.get(i);
+            attentes[i] = m.getTempsAttenteMoyen();
+            reponses[i] = m.getTempsReponseMoyen();
+            makespans[i] = m.getMakespan();
+            taux[i] = m.getTauxUtilisation();
+        }
+
+        ajouterMeilleur("Plus petit temps d'attente moyen", metriques, attentes, true);
+        ajouterMeilleur("Plus petit temps de réponse moyen", metriques, reponses, true);
+        ajouterMeilleur("Plus petit makespan", metriques, makespans, true);
+        ajouterMeilleur("Meilleur taux d'utilisation de l'énergie verte", metriques, taux, false);
     }
 
     /**
-     * Ajoute une ligne "critere : algorithme(s)". En cas d'egalite, tous
-     * les algorithmes a egalite sont cites.
+     * Ajoute une ligne "critere : algorithme(s)". Si plusieurs algorithmes
+     * ont la meilleure valeur, ils sont tous cites.
      *
      * @param critere   le texte du critere
      * @param metriques les metriques de tous les algorithmes
-     * @param valeur    la valeur a comparer
-     * @param minimiser true si la plus petite valeur est la meilleure
+     * @param valeurs   la valeur de chaque algorithme pour ce critere, dans
+     *                  le meme ordre que les metriques
+     * @param minimiser true si la plus petite valeur est la meilleure,
+     *                  false si c'est la plus grande
      */
     private void ajouterMeilleur(String critere, List<Metrique> metriques,
-                                 ToDoubleFunction<Metrique> valeur, boolean minimiser) {
-        double meilleure = valeur.applyAsDouble(metriques.get(0));
-        for (Metrique m : metriques) {
-            double v = valeur.applyAsDouble(m);
-            meilleure = minimiser ? Math.min(meilleure, v) : Math.max(meilleure, v);
+                                 double[] valeurs, boolean minimiser) {
+        double meilleure = valeurs[0];
+        for (double valeur : valeurs) {
+            if (minimiser && valeur < meilleure) {
+                meilleure = valeur;
+            }
+            if (!minimiser && valeur > meilleure) {
+                meilleure = valeur;
+            }
         }
+
         List<String> noms = new ArrayList<>();
-        for (Metrique m : metriques) {
-            if (Math.abs(valeur.applyAsDouble(m) - meilleure) < 1e-9) {
-                noms.add(m.getNomAlgorithme());
+        for (int i = 0; i < valeurs.length; i++) {
+            if (Math.abs(valeurs[i] - meilleure) < 0.000001) {
+                noms.add(metriques.get(i).getNomAlgorithme());
             }
         }
         vbMeilleurs.getChildren().add(new Label(critere + " : " + String.join(" / ", noms)));
     }
 
-    /** Graphique 1 : une serie par algorithme, trois groupes (attente, reponse, makespan). */
+    /**
+     * Graphique des temps : une serie par algorithme, avec trois groupes de
+     * barres (attente, reponse, makespan).
+     *
+     * @param metriques les metriques de tous les algorithmes
+     */
     private void remplirGraphiqueTemps(List<Metrique> metriques) {
         for (Metrique m : metriques) {
             XYChart.Series<String, Number> serie = new XYChart.Series<>();
@@ -172,7 +211,46 @@ public class ComparaisonControleur {
         }
     }
 
-    /** Graphique 2 : energie consommee et disponible pour chaque algorithme. */
+    /**
+     * Graphique de l'energie en fonction du temps : une courbe pour
+     * l'energie verte disponible, puis une courbe d'energie consommee par
+     * algorithme. Les valeurs viennent des fichiers d'energie de Python (une
+     * ligne par instant).
+     *
+     * @param resultats les resultats de la simulation
+     */
+    private void remplirGraphiqueEnergieTemps(ResultatsSimulation resultats) {
+        List<PointEnergie> plusLongue = new ArrayList<>();
+        for (Algorithme algorithme : resultats.getAlgorithmes()) {
+            List<PointEnergie> points = resultats.getResultat(algorithme).getEnergie();
+            if (points.size() > plusLongue.size()) {
+                plusLongue = points;
+            }
+        }
+
+        XYChart.Series<Number, Number> disponible = new XYChart.Series<>();
+        disponible.setName("Énergie disponible");
+        for (PointEnergie point : plusLongue) {
+            disponible.getData().add(new XYChart.Data<>(point.getInstant(), point.getEnergieDisponible()));
+        }
+        graphEnergieTemps.getData().add(disponible);
+
+        for (Algorithme algorithme : resultats.getAlgorithmes()) {
+            XYChart.Series<Number, Number> consommee = new XYChart.Series<>();
+            consommee.setName("Consommée (" + algorithme.getLibelle() + ")");
+            for (PointEnergie point : resultats.getResultat(algorithme).getEnergie()) {
+                consommee.getData().add(new XYChart.Data<>(point.getInstant(), point.getEnergieConsommee()));
+            }
+            graphEnergieTemps.getData().add(consommee);
+        }
+    }
+
+    /**
+     * Graphique de l'energie totale : energie consommee et energie
+     * disponible pour chaque algorithme.
+     *
+     * @param metriques les metriques de tous les algorithmes
+     */
     private void remplirGraphiqueEnergie(List<Metrique> metriques) {
         XYChart.Series<String, Number> consommee = new XYChart.Series<>();
         consommee.setName("Énergie consommée");
@@ -186,7 +264,11 @@ public class ComparaisonControleur {
         graphEnergie.getData().add(disponible);
     }
 
-    /** Graphique 3 : taux d'utilisation de l'energie verte en pourcentage. */
+    /**
+     * Graphique du taux d'utilisation de l'energie verte, en pourcentage.
+     *
+     * @param metriques les metriques de tous les algorithmes
+     */
     private void remplirGraphiqueTaux(List<Metrique> metriques) {
         XYChart.Series<String, Number> serie = new XYChart.Series<>();
         serie.setName("Taux d'utilisation (%)");

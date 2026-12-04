@@ -1,14 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<!--
-  Onglet "Comparaison" : metriques globales par algorithme et graphiques
-  de comparaison.
-  Controleur : iut.sae.controleur.ComparaisonControleur
--->
-
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.chart.BarChart?>
 <?import javafx.scene.chart.CategoryAxis?>
+<?import javafx.scene.chart.LineChart?>
 <?import javafx.scene.chart.NumberAxis?>
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ScrollPane?>
@@ -26,7 +21,6 @@
 
       <Label fx:id="lblMessage" styleClass="aide"/>
 
-      <!-- 1. Tableau des metriques -->
       <VBox spacing="10" styleClass="section">
          <Label text="Métriques par algorithme" styleClass="titre-section"/>
          <TableView fx:id="tableMetriques" prefHeight="150" minHeight="150">
@@ -44,7 +38,6 @@
          <VBox fx:id="vbMeilleurs" spacing="4"/>
       </VBox>
 
-      <!-- 2. Graphique des temps -->
       <VBox spacing="10" styleClass="section">
          <Label text="Comparaison des temps (en unités de temps)" styleClass="titre-section"/>
          <BarChart fx:id="graphTemps" prefHeight="320" minHeight="320">
@@ -53,7 +46,14 @@
          </BarChart>
       </VBox>
 
-      <!-- 3. Graphiques d'energie -->
+      <VBox spacing="10" styleClass="section">
+         <Label text="Énergie au cours du temps" styleClass="titre-section"/>
+         <LineChart fx:id="graphEnergieTemps" prefHeight="320" minHeight="320" createSymbols="false">
+            <xAxis><NumberAxis label="Instant"/></xAxis>
+            <yAxis><NumberAxis label="Énergie"/></yAxis>
+         </LineChart>
+      </VBox>
+
       <HBox spacing="16">
          <VBox spacing="10" styleClass="section" HBox.hgrow="ALWAYS">
             <Label text="Énergie consommée et disponible" styleClass="titre-section"/>

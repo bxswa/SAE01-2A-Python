@@ -1,5 +1,6 @@
 package iut.sae.controleur;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import iut.sae.modele.Algorithme;
@@ -9,123 +10,155 @@ import iut.sae.modele.Processus;
 import iut.sae.modele.ResultatAlgorithme;
 import iut.sae.modele.ResultatsSimulation;
 import javafx.collections.FXCollections;
-import javafx.collections.ObservableList;
-import javafx.collections.transformation.FilteredList;
 import javafx.collections.transformation.SortedList;
 import javafx.fxml.FXML;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableRow;
 import javafx.scene.control.TableView;
-import javafx.scene.control.TextField;
 import javafx.scene.control.cell.PropertyValueFactory;
-import javafx.util.StringConverter;
+import javafx.scene.layout.VBox;
 
 /**
  * Controleur de l'onglet "Processus" (vue Processus.fxml).
  *
- * <p>Affiche la liste des processus avec leurs caracteristiques
- * (processus.csv) et, pour l'algorithme choisi, leurs dates de debut et de
- * fin, leur temps d'attente et de reponse. L'ecran ecoute
- * {@link EtatApplication} : il se met a jour apres chaque simulation.</p>
+ * <p>Affiche, pour chaque algorithme de la simulation, un tableau des
+ * processus avec leurs caracteristiques, leurs dates de debut et de fin, leur
+ * temps d'attente et leur temps de reponse. Les tableaux sont affiches les
+ * uns sous les autres. L'ecran ecoute {@link EtatApplication} : il se met a
+ * jour apres chaque simulation.</p>
+ *
+ * @author Julien Faucher
  */
 public class ProcessusControleur {
 
+    /** Texte affiche quand une valeur n'existe pas (processus non execute). */
     private static final String TEXTE_VIDE = "—";
+
+    /** Classe CSS des lignes des processus non executes (en rouge). */
     private static final String STYLE_NON_EXECUTE = "ligne-non-executee";
 
-    @FXML private ComboBox<Algorithme> cbAlgorithme;
-    @FXML private TextField tfRecherche;
-    @FXML private Label lblResume;
-    @FXML private TableView<LigneProcessus> tableProcessus;
+    /** Hauteur d'une ligne d'un tableau, en pixels. */
+    private static final double HAUTEUR_LIGNE = 32;
 
-    @FXML private TableColumn<LigneProcessus, String> colId;
-    @FXML private TableColumn<LigneProcessus, Integer> colSoumission;
-    @FXML private TableColumn<LigneProcessus, Integer> colDuree;
-    @FXML private TableColumn<LigneProcessus, Integer> colRam;
-    @FXML private TableColumn<LigneProcessus, Integer> colPriorite;
-    @FXML private TableColumn<LigneProcessus, Integer> colButoir;
-    @FXML private TableColumn<LigneProcessus, Integer> colDebut;
-    @FXML private TableColumn<LigneProcessus, Integer> colFin;
-    @FXML private TableColumn<LigneProcessus, Integer> colAttente;
-    @FXML private TableColumn<LigneProcessus, Integer> colReponse;
-    @FXML private TableColumn<LigneProcessus, String> colStatut;
+    /** Hauteur de l'en-tete d'un tableau, en pixels. */
+    private static final double HAUTEUR_ENTETE = 36;
 
-    /** Lignes du tableau (reconstruites a chaque changement). */
-    private final ObservableList<LigneProcessus> lignes = FXCollections.observableArrayList();
+    @FXML private Label lblMessage;
+    @FXML private VBox vbTableaux;
 
-    /** Lignes filtrees par la zone de recherche. */
-    private FilteredList<LigneProcessus> lignesFiltrees;
-
-    /** Appelee par le FXMLLoader apres le chargement de la vue. */
+    /**
+     * Appelee par le FXMLLoader apres le chargement de la vue : s'abonne aux
+     * resultats de la simulation.
+     */
     @FXML
     private void initialize() {
-        configurerColonnes();
-        configurerTableau();
-        configurerListeAlgorithmes();
-
         EtatApplication.resultatsProperty().addListener((obs, ancien, nouveau) -> afficher(nouveau));
         afficher(EtatApplication.getResultats());
     }
 
-    // ------------------------------------------------------------------
-    // Configuration de la vue
-    // ------------------------------------------------------------------
+    /**
+     * Vide l'ecran puis cree un tableau par algorithme.
+     *
+     * @param resultats les resultats de la derniere simulation (peut etre null)
+     */
+    private void afficher(ResultatsSimulation resultats) {
+        vbTableaux.getChildren().clear();
 
-    /** Relie chaque colonne au getter correspondant de LigneProcessus. */
-    private void configurerColonnes() {
-        colId.setCellValueFactory(new PropertyValueFactory<>("id"));
-        colStatut.setCellValueFactory(new PropertyValueFactory<>("statut"));
-        configurerColonneEntier(colSoumission, "dateSoumission");
-        configurerColonneEntier(colDuree, "dureeExecution");
-        configurerColonneEntier(colRam, "ramNecessaire");
-        configurerColonneEntier(colPriorite, "priorite");
-        configurerColonneEntier(colButoir, "dateButoir");
-        configurerColonneEntier(colDebut, "dateDebut");
-        configurerColonneEntier(colFin, "dateFin");
-        configurerColonneEntier(colAttente, "tempsAttente");
-        configurerColonneEntier(colReponse, "tempsReponse");
+        if (resultats == null) {
+            lblMessage.setText("Aucune simulation : lancez-en une depuis l'onglet Configuration.");
+            return;
+        }
+        lblMessage.setText("");
+
+        for (Algorithme algorithme : resultats.getAlgorithmes()) {
+            ajouterSection(resultats, algorithme);
+        }
     }
 
     /**
-     * Configure une colonne d'entiers : une valeur null (processus non
-     * execute) est affichee par un tiret.
+     * Ajoute a l'ecran la section d'un algorithme : son nom, une phrase de
+     * resume et son tableau de processus.
      *
-     * @param colonne   la colonne a configurer
-     * @param propriete le nom de la propriete (getter sans "get")
+     * @param resultats  les resultats de la simulation
+     * @param algorithme l'algorithme a afficher
      */
-    private static void configurerColonneEntier(TableColumn<LigneProcessus, Integer> colonne,
-                                                String propriete) {
-        colonne.setCellValueFactory(new PropertyValueFactory<>(propriete));
-        colonne.setCellFactory(c -> new TableCell<LigneProcessus, Integer>() {
-            @Override
-            protected void updateItem(Integer valeur, boolean vide) {
-                super.updateItem(valeur, vide);
-                if (vide) {
-                    setText(null);
-                } else {
-                    setText(valeur == null ? TEXTE_VIDE : valeur.toString());
-                }
+    private void ajouterSection(ResultatsSimulation resultats, Algorithme algorithme) {
+        ResultatAlgorithme resultat = resultats.getResultat(algorithme);
+
+        List<LigneProcessus> lignes = new ArrayList<>();
+        int executes = 0;
+        for (Processus p : resultats.getProcessus()) {
+            LigneProcessus ligne;
+            if (resultat == null) {
+                ligne = new LigneProcessus(p, null);
+            } else {
+                ligne = new LigneProcessus(p, resultat.getResultat(p.getId()));
             }
-        });
+            if (ligne.estExecute()) {
+                executes++;
+            }
+            lignes.add(ligne);
+        }
+
+        Label titre = new Label(algorithme.getLibelle());
+        titre.getStyleClass().add("titre-section");
+
+        Label resume = new Label(creerResume(lignes.size(), executes));
+        resume.getStyleClass().add("aide");
+
+        TableView<LigneProcessus> tableau = creerTableau(lignes);
+
+        vbTableaux.getChildren().addAll(titre, resume, tableau);
     }
 
-    /** Branche le filtre, le tri et la coloration des processus non executes. */
-    private void configurerTableau() {
-        lignesFiltrees = new FilteredList<>(lignes, l -> true);
-        SortedList<LigneProcessus> lignesTriees = new SortedList<>(lignesFiltrees);
-        lignesTriees.comparatorProperty().bind(tableProcessus.comparatorProperty());
-        tableProcessus.setItems(lignesTriees);
+    /**
+     * Ecrit la phrase de resume d'un tableau.
+     *
+     * @param total    le nombre de processus
+     * @param executes le nombre de processus executes
+     * @return la phrase, par exemple "3 processus : 3 executes."
+     */
+    private static String creerResume(int total, int executes) {
+        int nonExecutes = total - executes;
+        String texte = total + " processus : " + executes + " exécuté(s)";
+        if (nonExecutes > 0) {
+            texte += ", " + nonExecutes + " jamais exécuté(s) (lignes en rouge : RAM demandée"
+                    + " supérieure à la RAM totale)";
+        }
+        return texte + ".";
+    }
 
-        tfRecherche.textProperty().addListener((obs, ancien, nouveau) -> {
-            String filtre = nouveau == null ? "" : nouveau.trim().toLowerCase();
-            lignesFiltrees.setPredicate(l -> filtre.isEmpty()
-                    || l.getId().toLowerCase().contains(filtre));
-        });
+    /**
+     * Cree un tableau de processus. Les lignes passent par un tri (clic sur
+     * un en-tete) avant d'arriver dans le tableau. Les processus non
+     * executes sont colores en rouge.
+     *
+     * @param lignes les lignes a afficher
+     * @return le tableau, pret a etre ajoute a l'ecran
+     */
+    private TableView<LigneProcessus> creerTableau(List<LigneProcessus> lignes) {
+        TableView<LigneProcessus> tableau = new TableView<>();
 
-        tableProcessus.setRowFactory(t -> new TableRow<LigneProcessus>() {
+        SortedList<LigneProcessus> lignesTriees =
+                new SortedList<>(FXCollections.observableArrayList(lignes));
+        lignesTriees.comparatorProperty().bind(tableau.comparatorProperty());
+        tableau.setItems(lignesTriees);
+
+        tableau.getColumns().add(creerColonneTexte("Processus", "id", 90));
+        tableau.getColumns().add(creerColonneEntier("Soumission", "dateSoumission", 90));
+        tableau.getColumns().add(creerColonneEntier("Durée", "dureeExecution", 70));
+        tableau.getColumns().add(creerColonneEntier("RAM", "ramNecessaire", 70));
+        tableau.getColumns().add(creerColonneEntier("Priorité", "priorite", 70));
+        tableau.getColumns().add(creerColonneEntier("Date butoir", "dateButoir", 90));
+        tableau.getColumns().add(creerColonneEntier("Début", "dateDebut", 70));
+        tableau.getColumns().add(creerColonneEntier("Fin", "dateFin", 70));
+        tableau.getColumns().add(creerColonneEntier("Attente", "tempsAttente", 75));
+        tableau.getColumns().add(creerColonneEntier("Réponse", "tempsReponse", 80));
+        tableau.getColumns().add(creerColonneTexte("Statut", "statut", 120));
+
+        tableau.setRowFactory(t -> new TableRow<LigneProcessus>() {
             @Override
             protected void updateItem(LigneProcessus ligne, boolean vide) {
                 super.updateItem(ligne, vide);
@@ -135,76 +168,60 @@ public class ProcessusControleur {
                 }
             }
         });
+
+        double hauteur = HAUTEUR_ENTETE + HAUTEUR_LIGNE * lignes.size() + 2;
+        tableau.setFixedCellSize(HAUTEUR_LIGNE);
+        tableau.setMinHeight(hauteur);
+        tableau.setPrefHeight(hauteur);
+        tableau.setMaxHeight(hauteur);
+        return tableau;
     }
-
-    /** Affiche le libelle de l'algorithme et recharge le tableau au changement. */
-    private void configurerListeAlgorithmes() {
-        cbAlgorithme.setConverter(new StringConverter<Algorithme>() {
-            @Override
-            public String toString(Algorithme algorithme) {
-                return algorithme == null ? "" : algorithme.getLibelle();
-            }
-
-            @Override
-            public Algorithme fromString(String texte) {
-                return null;
-            }
-        });
-        cbAlgorithme.valueProperty().addListener((obs, ancien, nouveau) -> rafraichirTableau());
-    }
-
-    // ------------------------------------------------------------------
-    // Mise a jour de l'affichage
-    // ------------------------------------------------------------------
 
     /**
-     * Met a jour la liste des algorithmes puis le tableau.
+     * Cree une colonne de texte.
      *
-     * @param resultats les resultats de la derniere simulation (peut etre null)
+     * @param titre     le titre de la colonne
+     * @param propriete le nom de la valeur a afficher (getter sans "get")
+     * @param largeur   la largeur de la colonne
+     * @return la colonne
      */
-    private void afficher(ResultatsSimulation resultats) {
-        Algorithme choisi = cbAlgorithme.getValue();
-        if (resultats == null) {
-            cbAlgorithme.getItems().clear();
-        } else {
-            List<Algorithme> algorithmes = resultats.getAlgorithmes();
-            cbAlgorithme.getItems().setAll(algorithmes);
-            if (choisi == null || !algorithmes.contains(choisi)) {
-                choisi = algorithmes.isEmpty() ? null : algorithmes.get(0);
-            }
-            cbAlgorithme.setValue(choisi);
-        }
-        rafraichirTableau();
+    private static TableColumn<LigneProcessus, String> creerColonneTexte(String titre,
+                                                                         String propriete,
+                                                                         double largeur) {
+        TableColumn<LigneProcessus, String> colonne = new TableColumn<>(titre);
+        colonne.setCellValueFactory(new PropertyValueFactory<>(propriete));
+        colonne.setPrefWidth(largeur);
+        return colonne;
     }
 
-    /** Reconstruit les lignes du tableau pour l'algorithme choisi. */
-    private void rafraichirTableau() {
-        lignes.clear();
-        ResultatsSimulation simulation = EtatApplication.getResultats();
-        Algorithme algorithme = cbAlgorithme.getValue();
-        if (simulation == null || algorithme == null) {
-            lblResume.setText("Aucune simulation : lancez-en une depuis l'onglet Configuration.");
-            return;
-        }
-
-        ResultatAlgorithme resultat = simulation.getResultat(algorithme);
-        int executes = 0;
-        for (Processus p : simulation.getProcessus()) {
-            LigneProcessus ligne = new LigneProcessus(p,
-                    resultat == null ? null : resultat.getResultat(p.getId()));
-            if (ligne.estExecute()) {
-                executes++;
+    /**
+     * Cree une colonne d'entiers. Une valeur null (processus non execute)
+     * est affichee par un tiret.
+     *
+     * @param titre     le titre de la colonne
+     * @param propriete le nom de la valeur a afficher (getter sans "get")
+     * @param largeur   la largeur de la colonne
+     * @return la colonne
+     */
+    private static TableColumn<LigneProcessus, Integer> creerColonneEntier(String titre,
+                                                                           String propriete,
+                                                                           double largeur) {
+        TableColumn<LigneProcessus, Integer> colonne = new TableColumn<>(titre);
+        colonne.setCellValueFactory(new PropertyValueFactory<>(propriete));
+        colonne.setPrefWidth(largeur);
+        colonne.setCellFactory(c -> new TableCell<LigneProcessus, Integer>() {
+            @Override
+            protected void updateItem(Integer valeur, boolean vide) {
+                super.updateItem(valeur, vide);
+                if (vide) {
+                    setText(null);
+                } else if (valeur == null) {
+                    setText(TEXTE_VIDE);
+                } else {
+                    setText(valeur.toString());
+                }
             }
-            lignes.add(ligne);
-        }
-
-        int total = lignes.size();
-        int nonExecutes = total - executes;
-        String texte = total + " processus : " + executes + " exécuté(s)";
-        if (nonExecutes > 0) {
-            texte += ", " + nonExecutes + " jamais exécuté(s) (lignes en rouge : RAM demandée"
-                    + " supérieure à la RAM totale)";
-        }
-        lblResume.setText(texte + ".");
+        });
+        return colonne;
     }
 }

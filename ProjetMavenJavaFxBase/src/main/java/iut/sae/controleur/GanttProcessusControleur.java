@@ -7,10 +7,9 @@ import iut.sae.modele.Processus;
 import iut.sae.modele.ResultatAlgorithme;
 import iut.sae.modele.ResultatsSimulation;
 import javafx.fxml.FXML;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
-import javafx.scene.layout.BorderPane;
-import javafx.util.StringConverter;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
 import org.jfree.chart.ChartFactory;
 import org.jfree.chart.JFreeChart;
 import org.jfree.chart.axis.NumberAxis;
@@ -27,6 +26,9 @@ import org.jfree.data.time.SimpleTimePeriod;
  * <p>Le diagramme de Gantt est dessine par la librairie JFreeChart :
  * on lui donne les donnees, elle fait le dessin.</p>
  *
+ * <p>Les Gantt de tous les algorithmes simules (FIFO, Round Robin, EDF)
+ * sont affiches en meme temps, les uns sous les autres.</p>
+ *
  * <ul>
  *   <li>une LIGNE du diagramme = un processus (P1, P2, ...)</li>
  *   <li>une COULEUR = un processeur (CPU1, CPU2, ...)</li>
@@ -35,71 +37,58 @@ import org.jfree.data.time.SimpleTimePeriod;
  */
 public class GanttProcessusControleur {
 
-    @FXML private BorderPane racine;
-    @FXML private ComboBox<Algorithme> cbAlgorithme;
+    @FXML private VBox zoneGantt;
     @FXML private Label lblInfo;
 
     /** Appelee automatiquement apres le chargement du FXML. */
     @FXML
     private void initialize() {
-        // La liste deroulante affiche le nom de l'algorithme
-        cbAlgorithme.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(Algorithme algo) {
-                return algo == null ? "" : algo.getLibelle();
-            }
-
-            @Override
-            public Algorithme fromString(String texte) {
-                return null;
-            }
-        });
-
-        // On redessine quand on change d'algorithme...
-        cbAlgorithme.valueProperty().addListener((obs, ancien, nouveau) -> afficherGantt());
-
-        // ... et quand une nouvelle simulation est lancee
-        EtatApplication.resultatsProperty().addListener((obs, ancien, nouveau) -> remplirListe(nouveau));
-        remplirListe(EtatApplication.getResultats());
+        // On redessine a chaque nouvelle simulation
+        EtatApplication.resultatsProperty().addListener((obs, ancien, nouveau) -> afficherGantts());
+        afficherGantts();
     }
 
-    /** Remplit la liste deroulante avec les algorithmes simules. */
-    private void remplirListe(ResultatsSimulation resultats) {
-        cbAlgorithme.getItems().clear();
-        cbAlgorithme.setValue(null);
-        if (resultats != null && !resultats.getAlgorithmes().isEmpty()) {
-            cbAlgorithme.getItems().addAll(resultats.getAlgorithmes());
-            cbAlgorithme.setValue(cbAlgorithme.getItems().get(0));
-        }
-        afficherGantt();
-    }
+    /** Construit et affiche un diagramme de Gantt par algorithme simule. */
+    private void afficherGantts() {
+        zoneGantt.getChildren().clear();
 
-    /** Construit et affiche le diagramme de Gantt de l'algorithme choisi. */
-    private void afficherGantt() {
         ResultatsSimulation resultats = EtatApplication.getResultats();
-        Algorithme algo = cbAlgorithme.getValue();
-        ResultatAlgorithme resultat = null;
-        if (resultats != null && algo != null) {
-            resultat = resultats.getResultat(algo);
-        }
-
-        if (resultat == null) {
+        if (resultats == null || resultats.getAlgorithmes().isEmpty()) {
             lblInfo.setText("Aucune simulation disponible.");
-            racine.setCenter(null);
             return;
         }
+        lblInfo.setText(resultats.getProcessus().size() + " processus");
 
-        int dateFin = resultat.getDateFinMax();
-        lblInfo.setText(resultats.getProcessus().size() + " processus - fin max : " + dateFin);
+        // Meme echelle de temps pour les 3 graphiques, pour pouvoir les comparer
+        int dateFinMax = 1;
+        for (Algorithme algo : resultats.getAlgorithmes()) {
+            ResultatAlgorithme resultat = resultats.getResultat(algo);
+            if (resultat != null) {
+                dateFinMax = Math.max(dateFinMax, resultat.getDateFinMax());
+            }
+        }
 
+        for (Algorithme algo : resultats.getAlgorithmes()) {
+            ResultatAlgorithme resultat = resultats.getResultat(algo);
+            if (resultat == null) {
+                continue;
+            }
+            ChartViewer vue = new ChartViewer(creerGraphique(resultats, algo, resultat, dateFinMax));
+            VBox.setVgrow(vue, Priority.ALWAYS);   // les graphiques se partagent la hauteur
+            zoneGantt.getChildren().add(vue);
+        }
+    }
+
+    /** Cree le diagramme de Gantt d'un algorithme. */
+    private JFreeChart creerGraphique(ResultatsSimulation resultats, Algorithme algo,
+                                      ResultatAlgorithme resultat, int dateFinMax) {
         // 1) Les donnees : une "serie" par processeur.
         //    Dans chaque serie, une ligne par processus, avec un bloc par allocation.
         TaskSeriesCollection donnees = new TaskSeriesCollection();
         for (String cpu : resultats.getProcesseurs()) {
             TaskSeries serie = new TaskSeries(cpu);
             for (Processus p : resultats.getProcessus()) {
-                // La ligne du processus (vide : seuls les blocs ci-dessous sont dessines).
-                // On la cree meme sans bloc pour garder l'ordre P1, P2, P3...
+                // On cree la ligne meme sans bloc pour garder l'ordre P1, P2, P3...
                 Task ligne = new Task(p.getId(), new SimpleTimePeriod(0, 0));
                 for (Allocation a : resultat.getAllocations()) {
                     if (a.getIdProcessus().equals(p.getId()) && a.getIdProcesseur().equals(cpu)) {
@@ -117,11 +106,10 @@ public class GanttProcessusControleur {
 
         // 3) L'axe du temps : des entiers de 0 a la fin (au lieu de dates)
         NumberAxis axeTemps = new NumberAxis("Temps");
-        axeTemps.setRange(0, Math.max(dateFin, 1));
+        axeTemps.setRange(0, dateFinMax);
         axeTemps.setStandardTickUnits(NumberAxis.createIntegerTickUnits());
         ((CategoryPlot) graphique.getPlot()).setRangeAxis(axeTemps);
 
-        // 4) On l'affiche au centre de l'onglet
-        racine.setCenter(new ChartViewer(graphique));
+        return graphique;
     }
 }

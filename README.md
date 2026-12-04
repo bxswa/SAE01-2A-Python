@@ -19,7 +19,7 @@ On utilise Python 3, sans bibliothèque externe. Les commandes se lancent depuis
 ```bash
 python3 Code/main.py Inputs/Test1/config.txt                  # résultats dans Outputs/Test1
 python3 Code/main.py Inputs/Test1/config.txt mon/dossier      # dossier de sortie au choix
-python3 -m unittest discover -s Code/tests -v                 # 29 tests
+python3 -m unittest discover -s Code/tests -v                 # 26 tests
 ```
 
 Le code retour vaut 0 si tout s'est bien passé, et 1 en cas d'erreur (message sur `stderr`).
@@ -31,24 +31,23 @@ Le code retour vaut 0 si tout s'est bien passé, et 1 en cas d'erreur (message s
 | `erreurs.py` | les 3 exceptions (lecture, format, écriture) | lecture/écriture |
 | `lecture.py` | lecture et vérification des 4 fichiers d'entrée | lecture/écriture |
 | `ecriture.py` | écriture des fichiers CSV de sortie | lecture/écriture |
-| `simulateur.py` | moteur commun et fonctions `simuler_fifo`, `simuler_rr`, `simuler_edf` | algorithmes |
+| `simulateur.py` | une fonction par politique : `ordonnancer_fifo`, `ordonnancer_rr`, `ordonnancer_edf` | algorithmes |
 | `metriques.py` | calcul des métriques | algorithmes |
 | `main.py` | enchaîne lecture → simulation → écriture | tous |
-| `tests/test_simulateur.py` | 29 tests unitaires | tous |
+| `tests/test_simulateur.py` | 26 tests unitaires | tous |
 
-## Le moteur (simulateur.py)
+## La simulation (simulateur.py)
 
-Chaque politique possède sa fonction Python (`simuler_fifo`, `simuler_rr`,
-`simuler_edf` dans `simulateur.py`). `simuler()` sélectionne la fonction à
-appeler selon le nom configuré. Ces fonctions réutilisent un moteur commun
-pour appliquer les contraintes de RAM, d'énergie et de processeurs. Les
-politiques diffèrent ainsi sur les règles propres à chacune :
+Chaque politique a sa propre fonction, qui contient toute la simulation et se
+lit de haut en bas : `ordonnancer_fifo`, `ordonnancer_rr` et `ordonnancer_edf`.
+La fonction `simuler()` appelle la bonne fonction selon l'algorithme demandé
+dans `config.txt`.
 
 | | Ordre de parcours de la file | Règle de préemption |
 |---|---|---|
-| FIFO (`simuler_fifo`) | ordre d'arrivée | aucune : garde le CPU jusqu'à la fin |
-| RR (`simuler_rr`) | ordre d'arrivée | retour en fin de file après `quantum` instants |
-| EDF (`simuler_edf`) | date butoir la plus proche (puis priorité) | aucune : garde le CPU jusqu'à la fin |
+| FIFO | ordre d'arrivée | aucune : garde le CPU jusqu'à la fin |
+| RR | ordre d'arrivée | retour en fin de file après `quantum` instants |
+| EDF | date butoir la plus proche (puis priorité) | aucune : garde le CPU jusqu'à la fin |
 
 Voici ce qui se passe à chaque instant `t` :
 
@@ -104,11 +103,10 @@ Voici ce qui se passe à chaque instant `t` :
         <li>Fenêtre principale à onglets (<code>Principale.fxml</code>)</li>
         <li>Classe des constantes et des chemins (<code>Constantes</code>, <code>Chemins</code>)</li>
         <li>Modèle de la configuration (<code>Configuration</code>, <code>Algorithme</code>, <code>ErreurConfiguration</code>)</li>
-        <li>Lecture d'un <code>config.txt</code> existant (<code>LecteurConfig</code>)</li>
-        <li>Écriture du <code>config.txt</code> (<code>EcrivainConfig</code>)</li>
-        <li>Écran de configuration : vue (<code>Configuration.fxml</code>, <code>style.css</code>)</li>
-        <li>Écran de configuration : contrôleur (<code>ConfigurationControleur</code>)</li>
-        <li>Tests de l'écran de configuration (lecture, écriture, compatibilité avec Python)</li>
+        <li>Lecture et écriture du <code>config.txt</code> (<code>LecteurConfig</code>, <code>EcrivainConfig</code>)</li>
+        <li>Écran de configuration (<code>Configuration.fxml</code>, <code>style.css</code>, <code>ConfigurationControleur</code>)</li>
+        <li>Lancement de Python dans un thread séparé (<code>PythonService</code>)</li>
+        <li>Lecture des résultats CSV pour les autres écrans (<code>LecteurCSV</code>, <code>LecteurResultats</code>, <code>EtatApplication</code>)</li>
       </ul>
     </td>
   </tr>
@@ -118,13 +116,16 @@ Voici ce qui se passe à chaque instant `t` :
     <td>
       <p><b>Sous-groupe : politique EDF</b></p>
       <ul>
-        <li>Politique EDF : tri de la file par date butoir puis par priorité, non préemptive (<code>simulateur.py</code>)</li>
+        <li>Politique EDF : tri de la file par date butoir puis par priorité, non préemptive (<code>ordonnancer_edf</code>)</li>
         <li>Tests de la politique EDF</li>
       </ul>
     </td>
     <td>
+      <p><b>Sous-groupe : Gantt par processus</b></p>
       <ul>
         <li>Design des interfaces (maquettes des écrans)</li>
+        <li>Diagramme de Gantt par processus (<code>GanttProcessus.fxml</code>, <code>GanttProcessusControleur</code>)</li>
+        <li>Activation des onglets après la première simulation (<code>PrincipaleControleur</code>)</li>
       </ul>
     </td>
   </tr>
@@ -134,13 +135,16 @@ Voici ce qui se passe à chaque instant `t` :
     <td>
       <p><b>Sous-groupe : politique FIFO</b></p>
       <ul>
-        <li>Politique FIFO : ordre d'arrivée, départage par priorité en cas d'arrivée simultanée (<code>simulateur.py</code>)</li>
+        <li>Politique FIFO : ordre d'arrivée, départage par priorité en cas d'arrivée simultanée (<code>ordonnancer_fifo</code>)</li>
         <li>Tests de la politique FIFO</li>
       </ul>
     </td>
     <td>
+      <p><b>Sous-groupe : affichages généraux</b></p>
       <ul>
         <li>Design des interfaces (maquettes des écrans)</li>
+        <li>Liste des processus et dates d'exécution (<code>Processus.fxml</code>, <code>ProcessusControleur</code>)</li>
+        <li>Métriques et graphiques de comparaison (<code>Comparaison.fxml</code>, <code>ComparaisonControleur</code>)</li>
       </ul>
     </td>
   </tr>
@@ -150,8 +154,8 @@ Voici ce qui se passe à chaque instant `t` :
     <td>
       <p><b>Sous-groupe : moteur de simulation, Round Robin, métriques et programme principal</b></p>
       <ul>
-        <li>Moteur de simulation commun aux algorithmes (<code>simulateur.py</code>)</li>
-        <li>Politique Round Robin avec quantum (<code>simulateur.py</code>)</li>
+        <li>Boucle de simulation instant par instant, reprise dans les 3 fonctions (<code>simulateur.py</code>)</li>
+        <li>Politique Round Robin avec quantum (<code>ordonnancer_rr</code>)</li>
         <li>Contrainte de RAM (<code>simulateur.py</code>)</li>
         <li>Contrainte d'énergie verte et mise en pause des processus (<code>simulateur.py</code>)</li>
         <li>Calcul des métriques : temps d'attente, temps de réponse, makespan, énergie, taux d'utilisation (<code>metriques.py</code>)</li>
@@ -162,14 +166,16 @@ Voici ce qui se passe à chaque instant `t` :
       </ul>
     </td>
     <td>
+      <p><b>Sous-groupe : Gantt par processeur</b></p>
       <ul>
         <li>Design des interfaces (maquettes des écrans)</li>
+        <li>Diagramme de Gantt par processeur (<code>GanttProcesseurs.fxml</code>, <code>TabGanttProcesseursControleur</code>)</li>
       </ul>
     </td>
   </tr>
 </table>
 
-### Liste des tâches réalisées 
+### Liste des tâches réalisées
 
 **Partie Python**
 
@@ -180,10 +186,10 @@ Voici ce qui se passe à chaque instant `t` :
 - Exceptions de lecture, de format et d'écriture (`erreurs.py`)
 - Écriture des fichiers CSV de sortie : global, allocations, métriques, énergie (`ecriture.py`)
 - Programme principal en ligne de commande (`main.py`)
-- Moteur de simulation commun aux algorithmes (`simulateur.py`)
-- Politique FIFO (`simulateur.py`)
-- Politique Round Robin avec quantum (`simulateur.py`)
-- Politique EDF (`simulateur.py`)
+- Boucle de simulation instant par instant (`simulateur.py`)
+- Politique FIFO (`ordonnancer_fifo` dans `simulateur.py`)
+- Politique Round Robin avec quantum (`ordonnancer_rr` dans `simulateur.py`)
+- Politique EDF (`ordonnancer_edf` dans `simulateur.py`)
 - Contrainte de RAM (`simulateur.py`)
 - Contrainte d'énergie verte et mise en pause des processus (`simulateur.py`)
 - Calcul des métriques : temps d'attente, temps de réponse, makespan, énergie, taux d'utilisation (`metriques.py`)
@@ -196,11 +202,19 @@ Voici ce qui se passe à chaque instant `t` :
 
 - Maquettes des 5 écrans : configuration, processus, Gantt par processus, Gantt par processeur, comparaison
 - Mise en place du projet Maven / JavaFX (`pom.xml`, `Main`, `App`)
-- Fenêtre principale à onglets (`Principale.fxml`)
+- Fenêtre principale à onglets (`Principale.fxml`, `PrincipaleControleur`)
 - Classe des constantes et des chemins (`Constantes`, `Chemins`)
 - Modèle de la configuration (`Configuration`, `Algorithme`, `ErreurConfiguration`)
-- Lecture d'un `config.txt` existant (`LecteurConfig`)
-- Écriture du `config.txt` (`EcrivainConfig`)
-- Écran de configuration : vue (`Configuration.fxml`, `style.css`)
-- Écran de configuration : contrôleur (`ConfigurationControleur`)
-- Tests de l'écran de configuration (lecture, écriture, compatibilité avec Python)
+- Lecture et écriture du `config.txt` (`LecteurConfig`, `EcrivainConfig`)
+- Écran de configuration (`Configuration.fxml`, `ConfigurationControleur`)
+- Lancement de Python dans un thread séparé (`PythonService`)
+- Lecture des résultats CSV (`LecteurCSV`, `LecteurResultats`, `EtatApplication`)
+- Liste des processus et dates d'exécution (`Processus.fxml`, `ProcessusControleur`)
+- Diagramme de Gantt par processus (`GanttProcessus.fxml`, `GanttProcessusControleur`)
+- Diagramme de Gantt par processeur (`GanttProcesseurs.fxml`, `TabGanttProcesseursControleur`)
+- Métriques et graphiques de comparaison (`Comparaison.fxml`, `ComparaisonControleur`)
+
+**Documentation Technique**
+
+Document à rendre le Dimanche 6 décembre pour rappel!
+https://docs.google.com/document/d/1h_WLNh24JlxTMbA_HHInaGh7Fn7tVOcw2P4ba-2ALL4/edit?usp=sharing

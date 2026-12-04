@@ -305,7 +305,7 @@ public class TabGanttProcesseursControleur implements Initializable {
     }
 
     /**
-     * Permet de recuperer le Makespan d'une simulatio,
+     * Permet de recuperer le Makespan d'une simulation
      * @param algo algorithme traite
      * @param resultatAlgo resultats de toute la simulation (ou se trouve le Makespan)
      * @return Makespan concordant avec l'algorithme

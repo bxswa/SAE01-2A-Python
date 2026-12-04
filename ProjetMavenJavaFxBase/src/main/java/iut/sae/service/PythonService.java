@@ -52,8 +52,10 @@ public class PythonService {
      * Execute Python et attend sa fin (methode bloquante : a appeler
      * uniquement depuis un thread separe, jamais depuis le thread JavaFX).
      *
-     * <p>Plusieurs commandes sont essayees (python3, python, py) car le nom
-     * de Python change selon le systeme et l'installation.</p>
+     * <p>Plusieurs commandes sont essayees (py, python, python3) car le nom
+     * de Python change selon le systeme et l'installation. Une commande est
+     * ignoree si elle n'existe pas, ou si Windows repond par le code 9009
+     * (raccourci vers le Microsoft Store au lieu du vrai Python).</p>
      *
      * @param fichierConfig le fichier config.txt
      * @param dossierSortie le dossier de sortie
@@ -91,6 +93,10 @@ public class PythonService {
                 // sinon Python peut se bloquer si le tampon de sortie est plein.
                 String sortie = lireTout(processus.getInputStream());
                 int code = processus.waitFor();
+                if (code == Constantes.CODE_COMMANDE_INTROUVABLE_WINDOWS) {
+                    // Faux Python (raccourci vers le Microsoft Store) : commande suivante
+                    continue;
+                }
                 return new ResultatExecution(code, sortie);
             } catch (IOException e) {
                 // Cette commande n'existe pas sur ce PC : on essaie la suivante
@@ -102,7 +108,8 @@ public class PythonService {
         return ResultatExecution.lancementImpossible(
                 "Python est introuvable. Commandes essayees : "
                 + String.join(", ", commandesPython())
-                + ".\nInstallez Python 3 et verifiez qu'il est dans le PATH.");
+                + ".\nInstallez Python 3 depuis python.org en cochant"
+                + " \"Add python.exe to PATH\".");
     }
 
     /** @return les commandes a essayer pour lancer Python sur ce systeme */

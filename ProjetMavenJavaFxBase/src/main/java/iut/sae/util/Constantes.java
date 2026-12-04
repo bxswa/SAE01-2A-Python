@@ -130,11 +130,22 @@ public final class Constantes {
     /** Programme principal Python. */
     public static final String SCRIPT_PYTHON = "main.py";
 
-    /** Commandes essayees, dans l'ordre, pour lancer Python sous Windows. */
-    public static final String[] COMMANDES_PYTHON_WINDOWS = {"python", "py"};
+    /**
+     * Commandes essayees, dans l'ordre, pour lancer Python sous Windows.
+     * "py" (le lanceur Python de Windows) est essaye en premier : il marche
+     * meme quand Python n'a pas ete ajoute au PATH.
+     */
+    public static final String[] COMMANDES_PYTHON_WINDOWS = {"py", "python", "python3"};
 
     /** Commandes essayees, dans l'ordre, pour lancer Python sous Linux / macOS. */
     public static final String[] COMMANDES_PYTHON_AUTRES = {"python3", "python"};
+
+    /**
+     * Code retour de Windows quand la commande n'existe pas vraiment : par
+     * exemple "python" qui renvoie vers le Microsoft Store ("Python was not
+     * found"). Dans ce cas, on essaie la commande suivante.
+     */
+    public static final int CODE_COMMANDE_INTROUVABLE_WINDOWS = 9009;
 
     /** Nom du thread qui attend la fin de Python. */
     public static final String NOM_THREAD_PYTHON = "thread-python";

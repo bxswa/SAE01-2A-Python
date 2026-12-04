@@ -2,11 +2,21 @@ package iut.sae.controleur;
 
 import java.net.URL;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.ResourceBundle;
+
+import org.jfree.chart.ChartFactory;
+import org.jfree.chart.JFreeChart;
+import org.jfree.chart.axis.NumberAxis;
+import org.jfree.chart.fx.ChartViewer;
+import org.jfree.chart.plot.CategoryPlot;
+import org.jfree.chart.renderer.category.CategoryItemRenderer;
+import org.jfree.data.gantt.Task;
+import org.jfree.data.gantt.TaskSeries;
+import org.jfree.data.gantt.TaskSeriesCollection;
+import org.jfree.data.time.SimpleTimePeriod;
 
 import iut.sae.modele.Algorithme;
 import iut.sae.modele.Allocation;
@@ -14,7 +24,6 @@ import iut.sae.modele.EtatApplication;
 import iut.sae.modele.Metrique;
 import iut.sae.modele.Processus;
 import iut.sae.modele.ResultatAlgorithme;
-import iut.sae.modele.ResultatProcessus;
 import iut.sae.modele.ResultatsSimulation;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
@@ -22,18 +31,12 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
-import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
-import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.scene.paint.Color;
-import javafx.scene.shape.Line;
-
+import java.awt.Color;
 /**
  * TabGanttProcesseursControleur
  * 
@@ -55,11 +58,8 @@ public class TabGanttProcesseursControleur implements Initializable {
     );
 
     //Longueur de la colonne contenant le nom des processeurs
-    private static final double LONGUEUR_COLONNE_DEBUT = 70.0;
     //Longueur d'une case normale
-    private static final double LONGUEUR_CASE = 34.0;
     private static final double LARGEUR_CASE = 32.0;
-    private static final double ECART_COLONNE = LONGUEUR_CASE / 0.8;
     private static final double ECART_VERTICAL_LIGNES = 6.0;
     private static final double HAUTEUR_BARRE_TEMPS = 20.0;
 
@@ -173,13 +173,11 @@ public class TabGanttProcesseursControleur implements Initializable {
     private void afficherDiagrammes() {
         List<String> processeurs = this.resultatsLancement.getProcesseurs();
         int nbProcs = processeurs.size();
-        double hauteurGrille = (nbProcs * LARGEUR_CASE)
-                + (Math.max(0, nbProcs - 1) * ECART_VERTICAL_LIGNES);
 
         int nbLignesRef = Math.max(nbProcs, 2);
         double hauteurDeuxLignes = (nbLignesRef * LARGEUR_CASE)
                 + (Math.max(0, nbLignesRef - 1) * ECART_VERTICAL_LIGNES);
-        double hauteurScroll = HAUTEUR_BARRE_TEMPS + hauteurDeuxLignes + 24.0;
+        double hauteurGraphique = Math.max(240.0, HAUTEUR_BARRE_TEMPS + hauteurDeuxLignes + 150.0);
 
         for (Algorithme algo : this.resultatsLancement.getAlgorithmes()) {
             ResultatAlgorithme resultatAlgo = this.resultatsLancement.getResultat(algo);
@@ -187,288 +185,113 @@ public class TabGanttProcesseursControleur implements Initializable {
                 continue;
             }
 
+            //Nous commencons par rechercher l'etape de temps la plus grande de tout l'ordonnancement
             int makespanAlgo = retrouverNombrePas(algo, resultatAlgo);
-            Map<String, Map<Integer, String>> occupation = indexerAllocations(resultatAlgo.getAllocations());
 
-            //VBox intermediare (nous voulons des espacements differents
-            //entre les diagrammes que entre les titres et leur diagramme)
-            VBox blocAlgo = new VBox(5);
-            blocAlgo.setPadding(new Insets(10, 14, 10, 14));
-            blocAlgo.setMaxWidth(Double.MAX_VALUE);
-            blocAlgo.setFillWidth(true);
-            blocAlgo.setAlignment(Pos.CENTER_LEFT);
+            TaskSeriesCollection gantt = new TaskSeriesCollection();
+            List<String> idsProcessus = new ArrayList<>(couleursParProcessus.keySet());
 
-            Label titreAlgo = new Label(algo.getLibelle());
-            titreAlgo.setStyle("-fx-font-weight: bold; -fx-font-size: 14px;");
+            for (String idProc : idsProcessus) {
+                //Chaque serie aura une "ligne" de donnees
+                TaskSeries serie = new TaskSeries(idProc);
 
-            VBox diagrammeAssemble = new VBox(
-                    3,
-                    construireBarreTemps(makespanAlgo),
-                    construireGrilleAvecBornes(processeurs, makespanAlgo, occupation, hauteurGrille, resultatAlgo)
+                for (String idProcess : processeurs) {
+                    long minDebut = Long.MAX_VALUE;
+                    long maxFin = Long.MIN_VALUE;
+                    List<Task> sousTaches = new ArrayList<>();
+
+                    for (Allocation a : resultatAlgo.getAllocations()) {
+                        //SI l'allocation correspond, notation de la tache (afin de composer la ligne du processus)
+                        if (a.getIdProcessus().equals(idProc) && a.getIdProcesseur().equals(idProcess)) {
+                            long debut = a.getDateDebut();
+                            long fin = Math.max(a.getDateFin(), debut + 1L);
+                            minDebut = Math.min(minDebut, debut);
+                            maxFin = Math.max(maxFin, fin);
+                            sousTaches.add(new Task(idProc, new SimpleTimePeriod(debut, fin)));
+                        }
+                    }
+
+                    if (!sousTaches.isEmpty()) {
+                        Task ligneGantt = new Task(idProcess, new SimpleTimePeriod(minDebut, maxFin));
+                        for (Task st : sousTaches) {
+                            ligneGantt.addSubtask(st);
+                        }
+                        serie.add(ligneGantt);
+                    }
+                }
+
+                gantt.add(serie);
+            }
+
+            //Diagramme de la librairie JFC
+            //Choisie par demande des professeurs
+            JFreeChart diagramme = ChartFactory.createGanttChart(
+                algo.getLibelle(),
+                "Processeur",
+                "Etape",
+                gantt,
+                false,
+                false,
+                false
             );
-            diagrammeAssemble.setMinWidth(Region.USE_PREF_SIZE);
-            diagrammeAssemble.setMaxWidth(Region.USE_PREF_SIZE);
 
-            VBox zoneDiagramme = new VBox(diagrammeAssemble);
-            zoneDiagramme.setAlignment(Pos.CENTER_LEFT);
-            zoneDiagramme.setPadding(new Insets(4, 14, 12, 14));
-            zoneDiagramme.setMinWidth(Region.USE_PREF_SIZE);
+            //Pour distinguer les lignes des processeurs dans le diagramme
+            //On ne peut pas centrer les lignes a causes des limites de la librairie
+            CategoryPlot plot = (CategoryPlot) diagramme.getPlot();
+            plot.setBackgroundPaint(Color.WHITE);
 
-            ScrollPane scrollDiagramme = new ScrollPane(zoneDiagramme);
+            plot.setDomainGridlinesVisible(true);
+            plot.setDomainGridlinePosition(org.jfree.chart.axis.CategoryAnchor.END);
+            plot.setDomainGridlinePaint(new Color(120, 120, 120));
+            plot.setDomainGridlineStroke(new java.awt.BasicStroke(1.5f));
+
+            plot.setRangeGridlinesVisible(true);
+            plot.setRangeGridlinePaint(new Color(220, 220, 220));
+
+            //Toutes les lignes utilisent les couleurs associees aux processus
+            appliquerCouleursSeries(plot, idsProcessus);
+
+            NumberAxis axeTemps = new NumberAxis("Etape temps");
+            axeTemps.setRange(0.0, Math.max(makespanAlgo, 1));
+            axeTemps.setStandardTickUnits(NumberAxis.createIntegerTickUnits());
+            axeTemps.setNumberFormatOverride(java.text.NumberFormat.getIntegerInstance());
+            plot.setRangeAxis(axeTemps);
+
+            ChartViewer viewer = new ChartViewer(diagramme);
+            viewer.setMinHeight(hauteurGraphique);
+            viewer.setPrefHeight(hauteurGraphique);
+            viewer.setPrefWidth(Math.max(680.0, makespanAlgo * LARGEUR_CASE + 160.0));
+
+            //Tous les diagrammes seront mis dans un ScrollPane
+            //Car ils peuvent etre hypothetiquement tres long, surtout horizontalement
+            ScrollPane scrollDiagramme = new ScrollPane(viewer);
             scrollDiagramme.setFitToWidth(false);
-            scrollDiagramme.setFitToHeight(false);
+            scrollDiagramme.setFitToHeight(true);
             scrollDiagramme.setHbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
             scrollDiagramme.setVbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
             scrollDiagramme.setMaxWidth(Double.MAX_VALUE);
-            scrollDiagramme.setMinHeight(hauteurScroll);
-            scrollDiagramme.setPrefHeight(hauteurScroll);
-            scrollDiagramme.setMaxHeight(hauteurScroll);
+            scrollDiagramme.setPadding(new Insets(10, 14, 10, 14));
+            scrollDiagramme.setMinHeight(hauteurGraphique + 18.0);
+            scrollDiagramme.setPrefHeight(hauteurGraphique + 18.0);
             scrollDiagramme.setStyle("-fx-background-color: transparent; -fx-background: transparent;");
 
-            blocAlgo.getChildren().addAll(titreAlgo, scrollDiagramme);
-            this.boiteConteneurElements.getChildren().add(blocAlgo);
+            //Le SC est place dans la VBox principale
+            this.boiteConteneurElements.getChildren().add(scrollDiagramme);
         }
     }
 
     /**
-     * Permet la construction de chaque barre
-     * indiquant une etape de temps
-     * @param nbEtapes nombre d'etapes de temps
-     * @return HBox contenant toutes les etapes de temps 
+     * Associe a chaque serie JFreeChart la couleur definie pour le processus
      */
-    private HBox construireBarreTemps(int nbEtapes) {
-        HBox barreEtapes = new HBox(0);
-        barreEtapes.setAlignment(Pos.CENTER_LEFT);
-        barreEtapes.setPrefHeight(HAUTEUR_BARRE_TEMPS);
-
-        //Permet l'espacement necessaire pour aligner les etapes de temps
-        //Avec la moitie de chaque espaces entre les colonnes
-        Region espaceGauche = new Region();
-        espaceGauche.setMinWidth(LONGUEUR_COLONNE_DEBUT);
-        espaceGauche.setPrefWidth(LONGUEUR_COLONNE_DEBUT);
-        barreEtapes.getChildren().add(espaceGauche);
-
-        //Decalement entre les etapes de temps
-        double pasColonne = LONGUEUR_CASE + ECART_COLONNE;
-        double decalageVersEcart = -((LONGUEUR_CASE / 2.0) + ECART_COLONNE);
-
-        for (int t = 0; t <= nbEtapes; t++) {
-            Label lblTemps = new Label("" + t);
-            lblTemps.setMinWidth(pasColonne);
-            lblTemps.setPrefWidth(pasColonne);
-            lblTemps.setAlignment(Pos.CENTER);
-            lblTemps.setTranslateX(t == 0 ? -(pasColonne / 2.0) : decalageVersEcart);
-            lblTemps.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: #444444;");
-            barreEtapes.getChildren().add(lblTemps);
-        }
-
-        return barreEtapes;
-    }
-
-    /**
-     * Cree un GridPane, avec une barre entre chaque colonne
-     * Est mise dans un StackPane, afin de pouvoir placer les barres indiquant les dates de soumissions, ou butoirs
-     * @param processeurs liste des identifiants de chaque processeur (aplacer tout a gauche)
-     * @param nbTemps nombre d'etape de temps qu'a pris l'algorithme (Makespan)
-     * @param occupation representation de toutes les allocations par processeurs (@see indexerAllocation())
-     * @param largeurGrille largeur que doit avoir la grille
-     * @param resultatAlgo resultats de l'algorithme courant
-     * @return StackPane contenant la grilleS
-     */
-    private StackPane construireGrilleAvecBornes(List<String> processeurs, int nbTemps,
-                                               Map<String, Map<Integer, String>> occupation,
-                                               double largeurGrille,
-                                               ResultatAlgorithme resultatAlgo) {
-        GridPane grid = new GridPane();
-        grid.setHgap(0);
-        grid.setVgap(ECART_VERTICAL_LIGNES);
-        grid.setAlignment(Pos.CENTER_LEFT);
-
-        configurerColonnesGrille(grid, nbTemps);
-        remplirLignesProcesseurs(grid, processeurs, nbTemps, occupation, resultatAlgo);
-        ajouterSeparateursContinus(grid, processeurs.size(), nbTemps, largeurGrille);
-
-        StackPane pile = new StackPane(grid, construireCalqueBornes(nbTemps, largeurGrille));
-        pile.setAlignment(Pos.TOP_LEFT);
-        pile.setMinWidth(Region.USE_PREF_SIZE);
-        pile.setMaxWidth(Region.USE_PREF_SIZE);
-        return pile;
-    }
-
-    /**
-     * Ajoute autant de colonne au diagramme que necessaire
-     * @param grid diagramme Gantt par processeur
-     * @param nbTemps  nombre d'etape de temps de l'algorithme
-     */
-    private void configurerColonnesGrille(GridPane grid, int nbTemps) {
-        grid.getColumnConstraints().add(new ColumnConstraints(LONGUEUR_COLONNE_DEBUT));
-        for (int t = 0; t <= nbTemps; t++) {
-            grid.getColumnConstraints().add(new ColumnConstraints(LONGUEUR_CASE));
-            grid.getColumnConstraints().add(new ColumnConstraints(ECART_COLONNE));
-        }
-    }
-
-    /**
-     * Configure les lignes du diagramme
-     * @param grid diagramme de Gantt par processeur
-     * @param processeurs Liste des identifiants pour chaque processeur utilise
-     * @param nbTemps nombre d'etape de temps de l'algorithme
-     * @param occupation
-     * @param resultatAlgo
-     */
-    private void remplirLignesProcesseurs(GridPane grid, List<String> processeurs, int nbTemps,
-                                          Map<String, Map<Integer, String>> occupation,
-                                          ResultatAlgorithme resultatAlgo) {
-        int nbProcs = processeurs.size();
-        for (int row = 0; row < nbProcs; row++) {
-            String idProc = processeurs.get(row);
-            Label lblProc = new Label(idProc);
-            lblProc.setMinWidth(LONGUEUR_COLONNE_DEBUT);
-            lblProc.setPrefWidth(LONGUEUR_COLONNE_DEBUT);
-            lblProc.setStyle("-fx-font-weight: bold; -fx-text-fill: #333333;");
-            grid.add(lblProc, 0, row);
-
-            Map<Integer, String> tempsVersProcessus = occupation.getOrDefault(idProc, Map.of());
-            for (int t = 0; t < nbTemps; t++) {
-                String idAlloue = tempsVersProcessus.get(t);
-                grid.add(creerCase(idAlloue, estDerniereAllocation(resultatAlgo, idAlloue, t)), 1 + (t * 2), row);
-            }
-        }
-    }
-
-    /**
-     * Verifie quand est-ce qu'un processus est traite pour la derniere fois
-     * @param resultatAlgo resultats de l'algorithme
-     * @param idAlloue identifiant du processus traite
-     * @param tempsFin date de fin du processus
-     * @return booleen en fonction de si l'etape traite par le processeur est bien la derniere allocation du processus
-     */
-    private boolean estDerniereAllocation(ResultatAlgorithme resultatAlgo, String idAlloue, int tempsFin) {
-        if (idAlloue == null || resultatAlgo == null) {
-            return false;
-        }
-        ResultatProcessus resProc = resultatAlgo.getResultat(idAlloue);
-        return resProc != null && resProc.estExecute() && tempsFin == resProc.getDateFin() - 1;
-    }
-
-    /**
-     * Ajoute des lignes grises afin d'etablir les etapes de temps dans le diagramme
-     * Ajuste la longueur de ces lignes en fonction du nombre de ligne du diagramme
-     * @param grid diagramme Gantt par processeur
-     * @param nbProcesseurs nombre de processeur au total
-     * @param nbTemps nombre d'etapes de temps total de l'algorithme
-     * @param largeurGrille largeur (ou "hauteur") du diagramme
-     */
-    private void ajouterSeparateursContinus(GridPane grid, int nbProcesseurs, int nbTemps, double largeurGrille) {
-        if (nbProcesseurs <= 0) {
+    private void appliquerCouleursSeries(CategoryPlot plot, List<String> idProc) {
+        CategoryItemRenderer renderer = plot.getRenderer();
+        if (renderer == null) {
             return;
         }
-        for (int t = 0; t < nbTemps - 1; t++) {
-            Line ligne = new Line(0, 0, 0, largeurGrille);
-            ligne.setStroke(Color.web("#CCCCCC"));
-            ligne.setStrokeWidth(1.0);
-
-            StackPane conteneurLigne = new StackPane(ligne);
-            conteneurLigne.setMinWidth(ECART_COLONNE);
-            conteneurLigne.setPrefWidth(ECART_COLONNE);
-            conteneurLigne.setAlignment(Pos.CENTER);
-            grid.add(conteneurLigne, 2 + (t * 2), 0);
-            GridPane.setRowSpan(conteneurLigne, nbProcesseurs);
+        for (int i = 0; i < idProc.size(); i++) {
+            String couleurHex = couleursParProcessus.getOrDefault(idProc.get(i), "#4E79A7");
+            renderer.setSeriesPaint(i, Color.decode(couleurHex));
         }
-    }
-
-    /**
-     * Permet de placer les bornes correspondant aux dates de soumissions
-     * et butoirs des processus
-     * @param nbEtapes nombre d'etapes de la simulation
-     * @param hauteurGrille longueur que doit avoir la barre
-     * @return
-     */
-    private Pane construireCalqueBornes(int nbEtapes, double hauteurGrille) {
-        Pane calque = new Pane();
-        calque.setPickOnBounds(false);
-        calque.setMouseTransparent(true);
-
-        if (hauteurGrille <= 0) {
-            return calque;
-        }
-
-        Map<Integer, List<Line>> traitsParInstant = new HashMap<>();
-        for (Processus p : processusParId.values()) {
-            Color couleur = Color.web(couleursParProcessus.getOrDefault(p.getId(), PALETTE_COULEURS.get(0)));
-
-            int soumission = p.getDateSoumission();
-            if (soumission >= 0 && soumission <= nbEtapes) {
-                Line trait = new Line(0, 0, 0, hauteurGrille);
-                trait.setStroke(couleur);
-                trait.setStrokeWidth(2.0);
-                traitsParInstant.computeIfAbsent(soumission, k -> new ArrayList<>()).add(trait);
-            }
-
-            int butoir = p.getDateButoir();
-            if (butoir >= 0 && butoir <= nbEtapes) {
-                Line trait = new Line(0, 0, 0, hauteurGrille);
-                trait.setStroke(couleur);
-                trait.setStrokeWidth(2.0);
-                trait.getStrokeDashArray().addAll(5.0, 3.0);
-                traitsParInstant.computeIfAbsent(butoir, k -> new ArrayList<>()).add(trait);
-            }
-        }
-
-        double pasColonne = LONGUEUR_CASE + ECART_COLONNE;
-        for (Map.Entry<Integer, List<Line>> entry : traitsParInstant.entrySet()) {
-            int t = entry.getKey();
-            List<Line> traits = entry.getValue();
-
-            double xCentre = (t == 0)
-                    ? LONGUEUR_COLONNE_DEBUT - 2.0
-                    : LONGUEUR_COLONNE_DEBUT + (t * pasColonne) - (ECART_COLONNE / 2.0);
-
-            int n = traits.size();
-            for (int i = 0; i < n; i++) {
-                double decalage = (i - (n - 1) / 2.0) * 2.5;
-                Line trait = traits.get(i);
-                trait.setStartX(xCentre + decalage);
-                trait.setEndX(xCentre + decalage);
-                calque.getChildren().add(trait);
-            }
-        }
-        return calque;
-    }
-
-    /**
-     * Remplie une case de la couleur correspondant a un processus,
-     * si l'etape de temps concorde a un instant d'allocation pour celui-ci
-     * @param idProcessusAlloue identifiant du processus
-     * @param estDerniereAllocation vrai si c'est le dernier pas de temps ou ce processus est alloue
-     * @return Pane correspondant a l'apparence d'une case sur le diagramme
-     */
-    private Pane creerCase(String idProcessusAlloue, boolean estDerniereAllocation) {
-        Pane cellule = new Pane();
-        cellule.setPrefSize(LONGUEUR_CASE, LARGEUR_CASE);
-        cellule.setMinSize(LONGUEUR_CASE, LARGEUR_CASE);
-
-        if (idProcessusAlloue != null) {
-            String couleurHex = couleursParProcessus.getOrDefault(idProcessusAlloue, PALETTE_COULEURS.get(0));
-            if (estDerniereAllocation) {
-                affecterStyleCase(cellule, couleurHex, "#111111", 2.5, 3, 3);
-            } else {
-                affecterStyleCase(cellule, couleurHex, "rgba(0,0,0,25)", 1, 3, 3);
-            }
-        } else {
-            affecterStyleCase(cellule, "rgba(0,0,0,0.03)", "rgba(0,0,0,0.08)", 0, 0, 3);
-        }
-        return cellule;
-    }
-
-    private void affecterStyleCase(Pane cellule, String couleurFond, String couleurBord, double longueurBord, double angleCase, double angleBord){
-        cellule.setStyle(
-            "-fx-background-color: " + couleurFond + ";" +
-            "-fx-border-color: " + couleurBord +";" +
-            "-fx-border-width: " + longueurBord +";" +
-            "-fx-background-radius: " + angleCase + ";" +
-            "-fx-border-radius: " + angleBord + ";"
-        );
     }
 
     /**
@@ -507,24 +330,6 @@ public class TabGanttProcesseursControleur implements Initializable {
         }
 
         boiteConteneurElements.getChildren().add(zoneLegende);
-    }
-
-    /**
-     * Enregistre chaque allocation dans un objet Map
-     * @param allocations liste des allocations enregistrees dans la simulation
-     * @return Map dont les cles sont les identifiants des processeurs,
-     * Et les valeurs sont des Map (etape de temps -> idProcessus)
-     */
-    private Map<String, Map<Integer, String>> indexerAllocations(List<Allocation> allocations) {
-        Map<String, Map<Integer, String>> map = new HashMap<>();
-        for (Allocation alloc : allocations) {
-            Map<Integer, String> parTemps =
-                    map.computeIfAbsent(alloc.getIdProcesseur(), k -> new HashMap<>());
-            for (int t = alloc.getDateDebut(); t < alloc.getDateFin(); t++) {
-                parTemps.put(t, alloc.getIdProcessus());
-            }
-        }
-        return map;
     }
 
     /**

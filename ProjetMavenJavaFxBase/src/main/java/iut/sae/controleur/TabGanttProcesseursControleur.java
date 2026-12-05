@@ -99,7 +99,7 @@ public class TabGanttProcesseursControleur implements Initializable {
         couleursParProcessus.clear();
         processusParId.clear();
 
-        Label lblTitrePage = new Label("Dernieres relevés de l'application");
+        Label lblTitrePage = new Label("Derniers relevés de l'application");
         lblTitrePage.setStyle("-fx-font-size: 24px; -fx-font-weight: bold; -fx-text-fill: #140d0d;");
         lblTitrePage.setPadding(new Insets(12, 14, 4, 14));
         lblTitrePage.setAlignment(Pos.TOP_CENTER);
